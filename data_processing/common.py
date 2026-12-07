@@ -117,7 +117,6 @@ def read_weather(spark: SparkSession, source: str, path: str) -> DataFrame:
         return (
             spark.read.schema(WEATHER_JSON_SCHEMA)
             .option("recursiveFileLookup", "true")
-            .option("multiLine", "true")
             .json(path)
         )
     if source == "silver":
