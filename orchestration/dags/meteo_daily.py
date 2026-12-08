@@ -1,23 +1,29 @@
-"""DAG quotidien AtmosIQ : synthese et previsions meteo.
+"""DAG quotidien AtmosIQ : du Bronze (MinIO) au dashboard Grafana.
 
-Pour l'instant les taches Spark sont des PLACEHOLDERS (echo).
-Quand le Membre 4 livre ses scripts, remplacer les commandes par les vrais
-spark-submit (voir les commentaires), sans changer la structure du DAG.
+Chaque tache lance un script Spark dans le conteneur atmos-spark
+(Airflow pilote Docker via /var/run/docker.sock).
 """
 from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 
+SPARK = (
+    "docker exec atmos-spark /opt/spark/bin/spark-submit "
+    "--master local[2] --conf spark.jars.ivy=/tmp/.ivy2"
+)
+BRONZE = "s3a://bronze/meteo/"
+QUALITY_OUT = "s3a://silver/quality/"
+
 default_args = {
     "owner": "atmosiq",
-    "retries": 2,
-    "retry_delay": timedelta(minutes=5),
+    "retries": 1,
+    "retry_delay": timedelta(minutes=2),
 }
 
 with DAG(
     dag_id="meteo_daily",
-    description="Silver -> Gold -> previsions -> chargement Postgres pour Grafana",
+    description="Bronze -> Silver -> Gold -> qualite/previsions -> PostgreSQL -> Grafana",
     default_args=default_args,
     start_date=datetime(2026, 11, 1),
     schedule="@daily",
@@ -27,35 +33,61 @@ with DAG(
 
     check_bronze = BashOperator(
         task_id="check_bronze",
-        bash_command='echo "TODO: verifier que MinIO Bronze contient des donnees recentes"',
+        bash_command=(
+            "docker exec atmosiq-minio sh -c '"
+            "mc alias set local http://localhost:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" > /dev/null && "
+            "test -n \"$(mc ls --recursive local/bronze/meteo/ | head -n 1)\" "
+            "|| (echo Bronze vide && exit 1)'"
+        ),
     )
 
-    job_silver = BashOperator(
-        task_id="job_silver",
-        # TODO: spark-submit /opt/spark/jobs/job_silver.py
-        bash_command='echo "TODO: spark-submit job_silver.py (nettoyage + controle qualite)"',
+    bronze_to_silver = BashOperator(
+        task_id="bronze_to_silver",  # M3
+        bash_command=f"{SPARK} /opt/atmosiq/storage/spark_to_hudi.py",
     )
 
-    job_gold = BashOperator(
-        task_id="job_gold",
-        # TODO: spark-submit /opt/spark/jobs/job_gold.py
-        bash_command='echo "TODO: spark-submit job_gold.py (syntheses + capteurs defaillants)"',
+    silver_to_gold = BashOperator(
+        task_id="silver_to_gold",  # M3
+        bash_command=f"{SPARK} /opt/atmosiq/storage/spark_gold.py",
     )
 
-    job_forecast = BashOperator(
-        task_id="job_forecast",
-        # TODO: spark-submit /opt/spark/jobs/job_forecast.py
-        bash_command='echo "TODO: spark-submit job_forecast.py (MLlib : previsions temperature)"',
+    quality_and_stats = BashOperator(
+        task_id="quality_and_stats",  # M4
+        bash_command=(
+            f"{SPARK} /opt/atmosiq/data_processing/quality_and_processing.py "
+            f"--source bronze --input {BRONZE} --output-base {QUALITY_OUT}"
+        ),
     )
 
-    quality_check = BashOperator(
-        task_id="quality_check",
-        bash_command='echo "TODO: verifier que le Gold est non vide et a jour"',
+    forecast = BashOperator(
+        task_id="forecast",  # M4 (ne bloque pas si historique insuffisant)
+        bash_command=(
+            f"{SPARK} /opt/atmosiq/data_processing/temperature_forecast.py "
+            f"--source bronze --input {BRONZE} --output-base {QUALITY_OUT} "
+            f"--model-path {QUALITY_OUT}temperature_model "
+            "|| echo 'Prevision ignoree (historique insuffisant ou erreur)'"
+        ),
     )
 
     load_postgres = BashOperator(
-        task_id="load_postgres",
-        bash_command='echo "TODO: charger le Gold dans PostgreSQL pour Grafana"',
+        task_id="load_postgres",  # M5
+        bash_command=(
+            f"{SPARK} --packages org.postgresql:postgresql:42.7.4 "
+            "/opt/atmosiq/orchestration/spark_jobs/load_postgres.py"
+        ),
     )
 
-    check_bronze >> job_silver >> job_gold >> job_forecast >> quality_check >> load_postgres
+    create_views = BashOperator(
+        task_id="create_views",  # M5
+        bash_command="docker exec atmos-postgres psql -U atmos -d meteo -v ON_ERROR_STOP=1 -f /sql/views_real.sql",
+    )
+
+    (
+        check_bronze
+        >> bronze_to_silver
+        >> silver_to_gold
+        >> quality_and_stats
+        >> forecast
+        >> load_postgres
+        >> create_views
+    )
