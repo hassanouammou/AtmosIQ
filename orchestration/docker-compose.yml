@@ -1,3 +1,6 @@
+# AtmosIQ - Orchestration (Airflow) + Dashboard (Grafana) + PostgreSQL (zone Gold pour Grafana)
+# Lancer : docker compose up -d   (depuis le dossier orchestration/)
+# Mots de passe de DEV uniquement.
 
 services:
   postgres:
@@ -19,10 +22,7 @@ services:
       retries: 10
 
   airflow:
-    build:
-      context: .
-      dockerfile: Dockerfile.airflow
-    image: atmosiq-airflow:2.10.3
+    image: apache/airflow:2.10.3
     container_name: atmos-airflow
     depends_on:
       postgres:
@@ -35,7 +35,6 @@ services:
       - "8081:8080"
     volumes:
       - ./dags:/opt/airflow/dags
-      - /var/run/docker.sock:/var/run/docker.sock
     command: >
       bash -c "airflow db migrate &&
       airflow users create --username admin --password admin
@@ -62,6 +61,7 @@ volumes:
   pgdata:
   grafanadata:
 
+# Reseau partage : les autres composes (Kafka, Spark, MinIO) pourront le rejoindre
 networks:
   default:
     name: atmosiq-net
