@@ -77,3 +77,26 @@ QUESTIONS_SOUTENANCE.md
 
 Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
 pas un historique suffisant pour évaluer la qualité d’un modèle de prévision.
+
+## Résultats
+
+### Orchestration Airflow
+Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark et de l'ingestion, bronze → silver → gold, qualité et statistiques, prévisions, puis chargement et vues PostgreSQL. Les derniers runs sont tous réussis.
+
+![Airflow DAG meteo_daily](docs/screenshots/airflow_dag_graph.png)
+
+### Dashboard Grafana
+3 stations suivies, 4 mesures, aucune anomalie détectée, température moyenne de 19,4 °C.
+
+![Dashboard Grafana - vue d'ensemble](docs/screenshots/grafana_dashboard_top.png)
+![Dashboard Grafana - qualité et métriques MLlib](docs/screenshots/grafana_dashboard_bottom.png)
+
+### Métriques du modèle de prévision (MLlib)
+
+| Métrique | Modèle | Baseline |
+|----------|--------|----------|
+| MAE      | 0,417  | 0,636    |
+| RMSE     | 0,525  | 0,861    |
+| R²       | 0,941  | -        |
+
+> Ces valeurs sont calculées sur le petit jeu de démonstration (4 mesures) : elles illustrent le fonctionnement du pipeline mais ne sont pas représentatives.
