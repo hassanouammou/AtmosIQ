@@ -33,20 +33,3 @@ services:
       SIM_STEP_MINUTES: "10"
       FAULT_RATE: "0.03"
     restart: unless-stopped
-
-  simulator-noaa:
-    build: .
-    container_name: meteo-simulator-noaa
-    depends_on:
-      - mosquitto
-    volumes:
-      - ./data:/data:ro
-    restart: "no"
-    environment:
-      MQTT_HOST: mosquitto
-      MQTT_PORT: "1883"
-      TOPIC_PREFIX: meteo/stations
-      MODE: noaa
-      DATA_FILE: /data/602520-99999-2024.gz,/data/602300-99999-2024.gz,/data/601560-99999-2024.gz,/data/601410-99999-2024.gz,/data/602650-99999-2024.gz
-      ISD_HISTORY: /data/isd-history.csv
-      REPLAY_RATE: "100"
