@@ -1,3 +1,4 @@
 data/data.txt
-data/data.txt.gz
+data/*-99999-*.gz
+data/isd-history.csv
 __pycache__/
