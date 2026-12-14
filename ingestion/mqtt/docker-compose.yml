@@ -21,7 +21,7 @@ services:
       TOPIC_PREFIX: meteo/stations
       # Source : intel | noaa | synthetic  (se change avec :  MODE=noaa docker compose up -d)
       MODE: ${MODE:-intel}
-      DATA_FILE: ${DATA_FILE:-/data/data.txt}
+      DATA_FILE: ${DATA_FILE:-/data/data.txt.gz}
       LOCS_FILE: ${LOCS_FILE:-/data/mote_locs.txt}
       ISD_HISTORY: ${ISD_HISTORY:-/data/isd-history.csv}
       REPLAY_RATE: "200"          # messages par seconde
