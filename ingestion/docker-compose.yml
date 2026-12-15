@@ -16,6 +16,16 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    restart: unless-stopped
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on:
+      - kafka
+    restart: on-failure
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic meteo --partitions 3 --replication-factor 1
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -23,4 +33,35 @@ services:
     ports:
       - "1883:1883"
     volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./mqtt/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  simulator:
+    build: ./mqtt
+    container_name: meteo-simulator
+    depends_on:
+      - mosquitto
+    volumes:
+      - ./mqtt/data:/data:ro
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      TOPIC_PREFIX: meteo/stations
+      MODE: ${MODE:-intel}
+      DATA_FILE: ${DATA_FILE:-/data/data.txt}
+      LOCS_FILE: ${LOCS_FILE:-/data/mote_locs.txt}
+      REPLAY_RATE: ${REPLAY_RATE:-500}
+      REPLAY_LOOP: "false"
+      REPLAY_MAX_ROWS: ${REPLAY_MAX_ROWS:-0}
+    restart: "no"
+
+  bridge:
+    build: .
+    container_name: mqtt-kafka-bridge
+    depends_on:
+      - kafka
+      - mosquitto
+    environment:
+      MQTT_HOST: mosquitto
+      KAFKA_SERVER: kafka:9092
+    restart: unless-stopped
