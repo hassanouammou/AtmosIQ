@@ -3,14 +3,17 @@
 ## Périmètre
 
 Cette branche contient les traitements PySpark qui complètent le pipeline
-existant. Elle ne modifie ni l'ingestion MQTT/Kafka, ni les jobs Hudi Bronze →
-Silver → Gold du membre Data Storage, ni les DAG Airflow et le dashboard.
+existant. Les scripts ne remplacent ni l'ingestion MQTT/Kafka ni les jobs Hudi
+Bronze→Silver→Gold de Data Storage. Le DAG Airflow les appelle et le chargeur
+PostgreSQL consomme leurs sorties; ces appels doivent être validés dans
+l'environnement d'exécution de l'équipe.
 
 Les scripts de traitement peuvent lire le CSV fourni pour une démonstration
 locale, les messages JSON de Bronze pour contrôler les données avant filtrage,
-ou la table Hudi Silver pour analyser les mesures validées. Les résultats
-produits par cette branche sont écrits séparément sous `gold/data_processing`
-si MinIO est utilisé; ils ne remplacent pas `gold/meteo`.
+ou la table Hudi Silver pour analyser les mesures validées. En exécution
+manuelle, les sorties peuvent être écrites sous `gold/data_processing`; le DAG
+utilise `s3a://silver/quality/`, chemin attendu par son chargeur PostgreSQL.
+Ces résultats ne remplacent pas l'agrégat Storage `gold/meteo`.
 
 ## Audit de l'existant
 
@@ -18,29 +21,21 @@ si MinIO est utilisé; ils ne remplacent pas `gold/meteo`.
   températures, l'humidité et la pression, puis calculait des moyennes par
   station. Son CSV d'exemple contient cinq lignes, dont des valeurs manquantes
   et hors limites.
-- La branche `data-storage` fournit `kafka_to_minio.py`,
-  `spark_to_hudi.py` et `spark_gold.py`. Les deux derniers déclarent Spark
-  3.5.x et Hudi 1.0.2 dans leur documentation. Les scripts écrivent une table
-  Silver et une agrégation Gold par station; la compose Storage ne lance que
-  MinIO, donc Spark doit être fourni séparément.
+- Le module `data-storage/` fournit les jobs Kafka→Bronze, Bronze→Silver et
+  Silver→Gold. Le schéma commun accepte `ts` et `timestamp`, normalise le champ
+  temporel, et conserve les champs optionnels fournis, dont la pression.
 - La validation Storage élimine certaines mesures hors limites de Silver sans
   enregistrer leurs motifs. Lire Silver seul ne permet donc pas de reconstituer
   ces anomalies; le job de qualité doit lire Bronze. Pour la prévision, Silver
   est préférable car Storage a déjà filtré les mesures et écrit une table
   Hudi; le job de prévision filtre lui aussi les valeurs de base.
-- Le simulateur publie `ts`, tandis que le script Bronze→Silver sélectionne
-  `timestamp`. Le JSON de test Storage, lui, utilise `timestamp`. Le traitement
-  de cette branche accepte les deux noms, mais la compatibilité complète exige
-  que l'équipe aligne le schéma à la frontière Bronze→Silver.
-- L'ingestion publie sur le topic Kafka `meteo` (Kafka 3.8.0 dans la compose
-  d'ingestion). Le DAG Airflow et le chargement PostgreSQL sont des
-  placeholders; leurs tables de dashboard ne correspondent pas encore aux
-  sorties réellement disponibles. Aucun pipeline Spark Structured Streaming
-  n'était présent.
-- Les Compose ingestion, storage et orchestration sont séparés; aucun Compose
-  global Spark n'est livré. La compose orchestration publie Airflow sur le
-  port hôte 8081, alors que son README annonce 8080; ce point reste à vérifier
-  avec le propriétaire de cette branche.
+- Le DAG `orchestration/dags/meteo_daily.py` appelle la qualité depuis Bronze,
+  la prévision depuis Silver, puis le chargement PostgreSQL et la création des
+  vues. Les sorties de ces jobs sont écrites sous
+  `s3a://silver/quality/`, chemin lu par `load_postgres.py`.
+- Les Compose ingestion, data-storage et orchestration sont séparés. Le DAG
+  suppose que les services, connecteurs Spark/Hudi/S3A, variables MinIO et
+  volumes Docker sont configurés dans le même environnement.
 
 ## Fichiers
 
@@ -91,38 +86,31 @@ second job entraîne uniquement si le volume de paires et la taille du jeu de
 test atteignent les seuils configurés. Il faut mesurer les volumes réels et
 vérifier le statut produit avant d'annoncer des métriques.
 
-Cette recommandation ne remplace pas l'alignement du schéma entre simulateur
-(`ts`) et job Storage (`timestamp`), ni la mise à jour des commandes du DAG
-Airflow par l'équipe responsable de l'orchestration.
+Data Storage accepte les deux noms de timestamp (`ts` et `timestamp`) et
+normalise le champ vers `timestamp` avant l'écriture Silver. Vérifier ce
+contrat et les connecteurs dans l'environnement déployé avant un lancement
+réel.
 
 ## Prérequis et versions
 
-- Python avec PySpark installé, un JDK compatible avec la version Spark retenue,
-  et `spark-submit`.
-- Le code suit l'API Spark 3.5.x documentée par Data Storage. Pour lire Hudi,
-  ajoutez le bundle Spark 3.5/Scala 2.12 correspondant à Hudi 1.0.2 et les
-  connecteurs Hadoop S3A compatibles avec le Hadoop embarqué dans votre Spark.
+- L'image `data-storage/docker/Dockerfile.spark` fournit Python 3.11,
+  PySpark/Spark 3.5.3, Java 17, Hudi 1.0.2, Hadoop AWS 3.3.4 et AWS SDK
+  1.12.262. Ce runtime est le choix cohérent pour lire Silver et MinIO.
 - Le job streaming requiert le connecteur Kafka `spark-sql-kafka-0-10` de la
-  même version Spark. Le client Kafka de l'ingestion est Kafka 3.8.0.
-- Les fichiers fournis ne déclarent pas de version précise de patch Spark,
-  Hadoop, Scala ou Java et aucune image Spark/Hudi n'est livrée dans
-  `storage/docker-compose.yml`. Il faut donc vérifier les versions de
-  l'environnement Spark de l'équipe avant d'ajouter des coordonnées de
-  dépendances à une image commune.
+  même version Spark; vérifier qu'il est disponible dans le runtime ou le
+  fournir au lancement. Le client Kafka de l'ingestion est Kafka 3.8.0.
 
-Si l'équipe confirme que son runtime est précisément Spark 3.5.5, un
-environnement Python local peut installer le client correspondant ainsi :
+Pour une exécution locale hors du conteneur, installer la même version
+PySpark que le runtime de l'équipe :
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install pyspark==3.5.5
+python -m pip install pyspark==3.5.3
 ```
 
-Sinon, remplacez `3.5.5` par le patch exact du runtime Spark, ou utilisez
-l'environnement Spark déjà installé. Cette commande n'installe ni le bundle
-Hudi, ni le connecteur Kafka, ni le connecteur Hadoop S3A nécessaires aux jobs
-qui utilisent ces services.
+Cette commande seule n'installe ni le bundle Hudi, ni le connecteur Kafka, ni
+le connecteur Hadoop S3A nécessaires aux jobs qui utilisent ces services.
 
 Pour un essai local du CSV, aucun accès MinIO ni bundle Hudi/Kafka n'est requis:
 
@@ -263,36 +251,32 @@ incorrects, doublons, saut brusque, valeur figée, métriques par heure et
 construction de la cible future. Vérifiez également le statut
 `insufficient_history` sur le petit CSV avant d'interpréter la prévision.
 
-## Intégration proposée (sans modifier les fichiers partagés)
+## Intégration avec l'orchestration
 
-1. Confirmer avec Data Storage que les événements Bronze exposent un champ
-   temporel stable (`ts` ou `timestamp`) et le même nom dans Silver.
-   `spark_to_hudi.py` doit sélectionner le champ réellement publié par le
-   simulateur avant que la lecture Hudi soit validée de bout en bout.
-2. Si la pression est nécessaire en aval, la conserver dans Silver: le job
-   actuel du membre Storage ne la sélectionne pas.
-3. La responsable Airflow peut appeler le job batch Bronze pour la qualité,
-   puis le job Silver pour les statistiques, puis `temperature_forecast.py`
-   après vérification de l'historique. Il reste à remplacer les placeholders
-   du DAG et à charger les sorties dans PostgreSQL.
-4. Les sorties Parquet/JSON de cette branche ne sont pas encore les tables
-   PostgreSQL `gold_mesures_horaires`, `gold_previsions` et
-   `gold_capteurs_statut` attendues par le SQL du dashboard. L'adaptation du
-   schéma et le chargement PostgreSQL doivent être décidés avec l'équipe
-   orchestration-dashboard.
-5. Ne lancez pas à la fois un second pipeline de transformation Silver: le job
-   batch ici lit Bronze uniquement pour créer la traçabilité qualité; la
-   validation et l'écriture Hudi Silver restent à Data Storage.
+1. Vérifier le contrat temporel de l'import. Data Storage accepte `ts` ou
+   `timestamp` et crée `measurement_ts` en UTC dans Silver.
+2. Le DAG exécute la qualité depuis Bronze et la prévision depuis Silver;
+   le chemin de sortie `s3a://silver/quality/` doit rester aligné avec
+   `QUALITY_BASE` dans `load_postgres.py`.
+3. Le chargeur écrit les résultats dans les tables `atmos_*`; `views_real.sql`
+   crée les vues consultées par Grafana. Vérifier que les colonnes des sorties
+   Data Processing correspondent au schéma avant le chargement.
+4. Ne lancez pas un second pipeline de transformation Silver: la qualité
+   analyse Bronze, tandis que Data Storage reste propriétaire de l'écriture
+   Hudi Silver et Gold.
 
 ## Limites actuelles
 
-- Pas d'historique réel partagé suffisamment documenté pour démontrer des
-  performances de prévision; le CSV d'exemple est volontairement trop petit.
-- La table Hudi Silver existante ne conserve pas les mesures rejetées et omet
-  la pression.
+- Le dépôt contient des résultats Storage sur un grand dataset Intel Berkeley,
+  mais il faut exécuter la prévision Data Processing sur le Silver réel et
+  vérifier ses métriques avant d'en revendiquer les performances. Le CSV
+  d'exemple reste trop petit.
+- Silver conserve les mesures acceptées, pas les motifs des rejets; les rejets
+  restent consultables dans Bronze. Les champs optionnels, comme la pression,
+  sont conservés lorsqu'ils existent.
 - Le détecteur streaming couvre les erreurs locales à chaque message; les
   doublons et comportements temporels sont évalués dans le batch.
-- Aucun DAG, chargement PostgreSQL, dashboard ou Docker Compose Spark global
-  n'est ajouté dans cette branche.
+- Le DAG et le chargeur PostgreSQL sont présents, mais leurs dépendances
+  Docker/Spark/MinIO et les exécutions de bout en bout doivent être vérifiées.
 - Il faut tester les versions et les chemins sur le cluster/deployment de
   l'équipe avant l'intégration finale.
