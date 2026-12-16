@@ -49,6 +49,7 @@ data-storage/
 │   └── processing_report.json Rapport de la dernière exécution
 └── tests/
     ├── test_kafka_to_bronze.py Tests des écritures et des offsets Kafka
+    ├── test_dataset_import.py  Tests du réimport et de la séparation des lots
     ├── check_pipeline.py      Vérification MinIO → Silver → Gold
     ├── check_kafka.py         Vérification avec un broker réservé aux tests
     ├── upload_sample.py       Envoi manuel d'un exemple de test
@@ -88,7 +89,7 @@ Conserver le `.env` existant lorsqu'il est déjà configuré. Il n'est pas versi
 | `import` | Archive le fichier source complet et les mesures lisibles dans Bronze. |
 | `process` | Valide les mesures, écrit Silver et Gold, vérifie les totaux et copie les exports dans `results/`. |
 | `results` | Affiche les statistiques de la dernière exécution exportée. |
-| `test` | Exécute les tests du consommateur Kafka. |
+| `test` | Exécute les tests Kafka et les tests de réimport du dataset. |
 | `build` | Reconstruit les images après une modification du code ou des dépendances. |
 | `stop` | Arrête les services en conservant leurs données. |
 

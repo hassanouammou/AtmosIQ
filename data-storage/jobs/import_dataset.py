@@ -39,6 +39,8 @@ def main():
     source_hash = source_digest.hexdigest()
     # Content-addressed directory avoids mixing imports of different source files.
     bronze_prefix = f"{prefix}/measurements/{source_hash}"
+    if args.batch_size != 10000:
+        bronze_prefix += f"-batch-{args.batch_size}"
     measurement_count = 0
     batch = []
     stations = set()
@@ -46,7 +48,7 @@ def main():
 
     def upload_batch(rows, number):
         raw = json.dumps(rows, allow_nan=False, separators=(",", ":")).encode()
-        client.put_object("bronze", f"{bronze_prefix}/batch_index-{number:05d}.json",
+        client.put_object("bronze", f"{bronze_prefix}/part-{number:05d}.json",
                           BytesIO(raw), len(raw), content_type="application/json")
 
     batch_index = 0
@@ -65,12 +67,22 @@ def main():
     if batch:
         upload_batch(batch, batch_index)
         batch_index += 1
+    expected_files = {
+        f"{bronze_prefix}/part-{index:05d}.json" for index in range(batch_index)
+    }
+    stored_files = {
+        item.object_name
+        for item in client.list_objects("bronze", prefix=bronze_prefix + "/", recursive=True)
+    }
+    if stored_files != expected_files:
+        raise RuntimeError("Bronze contains missing or unexpected batch files; import manifest was not updated")
     manifest = {
         "dataset": "Intel Berkeley Lab", "source_sha256": source_hash,
         "source_lines": source_line_count, "source_bytes": path.stat().st_size,
         "parsed_measurements": measurement_count, "unreadable_lines": source_line_count - measurement_count,
         "raw_station_ids": len(stations), "first_measurement": first_timestamp,
         "last_measurement": last_timestamp, "bronze_files": batch_index,
+        "batch_size": args.batch_size,
         "bronze_path": f"s3a://bronze/{bronze_prefix}/",
         "source_path": f"s3a://bronze/{prefix}/source/data.txt",
     }
