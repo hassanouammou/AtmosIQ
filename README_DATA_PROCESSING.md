@@ -47,9 +47,6 @@ Ces résultats ne remplacent pas l'agrégat Storage `gold/meteo`.
 | `data_processing/streaming_processing.py` | Détection continue des valeurs invalides sur Kafka; les mesures valides restent dans le pipeline Bronze existant. |
 | `data_processing/sample_weather.csv` | Petit jeu de démonstration, insuffisant pour mesurer un modèle. |
 | `data_processing/tests/test_processing.py` | Tests ciblés sur les contrôles, statistiques et labels de prévision. |
-| `GUIDE_PEDAGOGIQUE.md` | Explication détaillée des traitements et de leurs limites. |
-| `QUESTIONS_SOUTENANCE.md` | Questions/réponses et exercices de préparation. |
-| `QUESTIONS_SOUTENANCE_EQUIPE.md` | Banque de questions transversales sur l'architecture de l'équipe. |
 
 ## Choix des sources pour Data Processing
 
