@@ -44,7 +44,7 @@ switch ($Action) {
         Import-Csv -LiteralPath (Join-Path $resultsDirectory 'station_statistics.csv') | Format-Table -AutoSize
     }
     'test' {
-        Invoke-Docker compose -f $composeFile run --rm --no-deps -v "${projectRoot}:/opt/atmosiq:ro" storage-init python -m unittest discover -s /opt/atmosiq/data-storage/tests -p test_kafka_to_bronze.py -v
+        Invoke-Docker compose -f $composeFile run --rm --no-deps -v "${projectRoot}:/opt/atmosiq:ro" storage-init python -m unittest discover -s /opt/atmosiq/data-storage/tests -p 'test_*.py' -v
     }
     'stop' {
         Invoke-Docker compose -f $composeFile --profile ingestion stop
