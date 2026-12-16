@@ -57,8 +57,6 @@ et configure tout le pipeline de bout en bout.
   [guide Ingestion](./ingestion/mqtt/README.md).
 - Pour importer le dataset complet, lancer MinIO/Spark et consulter les résultats,
   consultez le [guide Data Storage](./data-storage/README.md).
-- Pour les traitements Spark, les paramètres, les limites et les tests,
-  consultez le [README détaillé du module](./README_DATA_PROCESSING.md).
 - Pour Airflow et Grafana, consultez le
   [guide Orchestration](./orchestration/README.md).
 
@@ -90,7 +88,6 @@ ingestion/          Sources météo, MQTT et passerelle Kafka
 data-storage/       Consommation Kafka, MinIO et jobs Spark/Hudi
 data_processing/    Qualité, analyses, streaming et prévision
 orchestration/      DAG Airflow, PostgreSQL et configuration Grafana
-README_DATA_PROCESSING.md
 ```
 
 Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
