@@ -1,88 +1,69 @@
-
-import os
+"""Archive each Kafka payload before acknowledging its offset."""
 import json
-from pathlib import Path
+import logging
+import os
+from io import BytesIO
+from urllib.parse import quote
+from confluent_kafka import Consumer, KafkaException
+from storage_config import minio_client
 
-from confluent_kafka import Consumer
-from minio import Minio
-from dotenv import load_dotenv
+LOG = logging.getLogger(__name__)
 
-# 1. Charger les identifiants MinIO
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
 
-# 2. Connexion à MinIO
-minio_client = Minio(
-    "localhost:9000",
-    access_key=os.environ["MINIO_ROOT_USER"],
-    secret_key=os.environ["MINIO_ROOT_PASSWORD"],
-    secure=False
-)
+def object_destination(message):
+    """Invalid payloads remain traceable outside the valid measurements prefix."""
+    try:
+        data = json.loads(message.value())
+        station = data.get("station_id") if isinstance(data, dict) else None
+        if station is None or not str(station).strip():
+            raise ValueError("Missing station_id")
+        prefix = f"meteo/{quote(str(station).strip(), safe='')}"
+    except (ValueError, TypeError, UnicodeDecodeError):
+        prefix = "rejected/invalid"
+    topic = quote(message.topic(), safe="")
+    return "bronze", f"{prefix}/{topic}_partition_{message.partition()}_offset_{message.offset()}.json"
 
-BUCKET = "bronze"
 
-if not minio_client.bucket_exists(BUCKET):
-    raise RuntimeError("Le bucket bronze n'existe pas")
+def store_message(client, consumer, message):
+    bucket, name = object_destination(message)
+    payload = message.value()
+    payload = payload if payload is not None else b""
+    client.put_object(bucket, name, BytesIO(payload), length=len(payload), content_type="application/json")
+    consumer.commit(message=message, asynchronous=False)
+    return name
 
-# 3. Connexion à Kafka
-consumer = Consumer({
-    "bootstrap.servers": "localhost:9094",
-    "group.id": "atmosiq-storage-v1",
-    "auto.offset.reset": "earliest",
-    "enable.auto.commit": False
-})
 
-consumer.subscribe(["meteo"])
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    client = minio_client()
+    if not client.bucket_exists("bronze"):
+        raise RuntimeError("Run init_storage.py before starting the consumer")
+    consumer = Consumer({
+        "bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9094"),
+        "group.id": os.getenv("KAFKA_GROUP_ID", "atmosiq-storage-v1"),
+        "auto.offset.reset": "earliest",
+        "enable.auto.commit": False,
+        "enable.auto.offset.store": False,
+    })
+    count = 0
+    try:
+        consumer.subscribe([os.getenv("KAFKA_TOPIC", "meteo")])
+        while True:
+            message = consumer.poll(1.0)
+            if message is None:
+                continue
+            if message.error():
+                raise KafkaException(message.error())
+            # Fail before consuming later offsets; restarting reuses the same object name.
+            store_message(client, consumer, message)
+            count += 1
+            if count <= 3 or count % 1000 == 0:
+                LOG.info("Archived %s messages", count)
+    except KeyboardInterrupt:
+        LOG.info("Consumer stopped")
+    finally:
+        consumer.close()
 
-print("En attente des mesures météo...")
 
-# 4. Lire les messages Kafka
-try:
-    while True:
-        msg = consumer.poll(1.0)
-
-        if msg is None:
-            continue
-
-        if msg.error():
-            print("Erreur Kafka :", msg.error())
-            continue
-
-        try:
-            data = json.loads(msg.value())
-            station = data["station_id"]
-
-            # Nom déterministe pour éviter les doublons
-            object_name = (
-                f"meteo/{station}/"
-                f"partition_{msg.partition()}_offset_{msg.offset()}.json"
-            )
-
-            # 5. Enregistrer dans MinIO
-            from io import BytesIO
-
-            contenu = msg.value()
-
-            minio_client.put_object(
-                BUCKET,
-                object_name,
-                BytesIO(contenu),
-                length=len(contenu),
-                content_type="application/json"
-            )
-
-            # 6. Confirmer le traitement dans Kafka
-            consumer.commit(message=msg, asynchronous=False)
-
-            print(f"Stocké : bronze/{object_name}")
-
-        except (ValueError, KeyError, TypeError) as e:
-            print("Message invalide :", e)
-        except Exception as e:
-            print("Erreur de stockage :", e)
-
-except KeyboardInterrupt:
-    print("\nArrêt du consommateur")
-
-finally:
-    consumer.close()
+if __name__ == "__main__":
+    main()
