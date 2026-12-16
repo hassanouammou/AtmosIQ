@@ -30,6 +30,7 @@ data-storage/
 ├── docker-compose.yml         Services MinIO et Spark
 ├── requirements.txt           Dépendances Python
 ├── .env.example               Exemple de configuration
+├── docs/screenshots/          Captures de la console MinIO
 ├── common/
 │   ├── config.py              Connexion MinIO et chargement du .env
 │   └── spark.py               Configuration Spark, validation Silver, options Hudi
@@ -151,6 +152,30 @@ Les 58 identifiants ne sont pas tous des capteurs confirmés. Le référentiel
 et `33117` sont aussi présentes dans les mesures validées : elles représentent
 9 862 mesures et sont signalées dans le rapport. L'identifiant `5` n'a aucune
 mesure conforme aux contrôles actuels.
+
+## Captures du stockage réel
+
+Captures prises dans la console MinIO le 16 décembre 2026, après le traitement
+du dataset Intel Berkeley complet.
+
+**Bronze — dataset archivé.** Le dossier `source/` conserve le fichier original,
+`measurements/` contient les 232 lots de mesures et `manifest.json` décrit l'import.
+
+![Dataset Intel Berkeley dans Bronze : source, mesures et manifeste](docs/screenshots/bronze-dataset.png)
+
+**Silver — table Hudi.** Les fichiers de données et le dossier de métadonnées
+`.hoodie/` constituent la table des **1 903 158 mesures validées**.
+
+![Table Silver dans MinIO avec les données et les métadonnées Apache Hudi](docs/screenshots/silver-hudi.png)
+
+**Gold — résultats exportés.** Télécharger `station_statistics.csv` pour consulter
+les statistiques des **58 identifiants**, ou `processing_report.json` pour vérifier
+les compteurs du traitement. Ces fichiers sont aussi disponibles dans [`results/`](results/).
+
+![Exports Gold dans MinIO : statistiques CSV et rapport JSON](docs/screenshots/gold-reports.png)
+
+Le compteur « Objects » de MinIO compte les fichiers, y compris les métadonnées
+et l'historique Hudi ; le nombre de mesures figure dans le rapport de traitement.
 
 ## Recevoir un flux Kafka
 
