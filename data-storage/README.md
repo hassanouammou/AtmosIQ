@@ -51,9 +51,7 @@ data-storage/
     ├── test_kafka_to_bronze.py Tests des écritures et des offsets Kafka
     ├── test_dataset_import.py  Tests du réimport et de la séparation des lots
     ├── check_pipeline.py      Vérification MinIO → Silver → Gold
-    ├── check_kafka.py         Vérification avec un broker réservé aux tests
-    ├── upload_sample.py       Envoi manuel d'un exemple de test
-    └── fixtures/weather.json  Exemple réservé aux tests
+    └── check_kafka.py         Vérification avec un broker réservé aux tests
 ```
 
 Les noms Python sont en anglais, en `snake_case`. Les scripts décrivent une action
