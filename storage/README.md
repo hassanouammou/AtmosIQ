@@ -3,6 +3,69 @@
 Partie du membre 3 : Kafka -> MinIO Bronze -> Spark/Hudi Silver -> Spark/Hudi Gold.
 Les modifications de ce module restent dans `storage/` et sur la branche `data-storage`.
 
+## Utiliser le dataset Intel Berkeley complet
+
+Le traitement du dataset se fait avec `import_intel_dataset.py`, puis
+`run_intel_dataset.py`. L'import batch archive le fichier source integral dans
+Bronze et regroupe les mesures en fichiers JSON de 10 000 lignes logiques.
+Ces commandes utilisent directement MinIO et les memes fonctions Silver/Gold
+que le pipeline Storage. Elles ne passent pas par MQTT/Kafka.
+
+Apres le demarrage des services ci-dessous, depuis la racine du depot :
+
+```powershell
+python -c "import gzip, shutil; source=gzip.open('ingestion/mqtt/data/data.txt.gz','rb'); target=open('ingestion/mqtt/data/data.txt','wb'); shutil.copyfileobj(source,target); target.close(); source.close()"
+docker exec atmos-spark python3 /opt/atmosiq/storage/import_intel_dataset.py
+docker exec atmos-spark /opt/spark/bin/spark-submit --master "local[2]" --driver-memory 3g /opt/atmosiq/storage/run_intel_dataset.py
+New-Item -ItemType Directory -Force storage/results
+docker cp atmos-spark:/tmp/atmosiq-intel-results/. storage/results/
+```
+
+Pour voir les resultats lisibles :
+
+- [Moyennes et nombres de mesures par station](results/intel_berkeley_gold.csv)
+- [Rapport de traitement et compteurs verifies](results/intel_berkeley_report.json)
+
+Execution complete du 16 decembre 2026 :
+
+| Etape | Nombre |
+|---|---:|
+| Lignes du fichier source decompresse | 2 313 682 |
+| Mesures lisibles archivees et relues dans Bronze | 2 313 156 |
+| Lignes non interpretables, conservees dans le fichier original | 526 |
+| Mesures rejetees par les regles Silver | 409 998 |
+| Mesures effectivement enregistrees dans Silver | 1 903 158 |
+| Identifiants distincts dans Gold | 58 |
+
+Ces 58 identifiants ne correspondent pas tous a des capteurs confirmes : le
+referentiel `mote_locs.txt` contient 54 identifiants, tandis que les donnees
+validees contiennent aussi `55`, `56`, `57`, `58` et `33117` (9 862 mesures).
+La regle Storage actuelle controle une station non vide et les valeurs physiques ;
+elle conserve ces identifiants et les signale explicitement dans le rapport.
+L'identifiant `5` ne fournit aucune mesure conforme aux regles Silver.
+
+Dans la console MinIO, ouvrir les buckets aux chemins suivants :
+
+| Bucket | Chemin du dataset |
+|---|---|
+| Bronze | `datasets/intel-berkeley/source/data.txt` : fichier original complet |
+| Bronze | `datasets/intel-berkeley/manifest.json` : empreinte SHA-256 et compteurs |
+| Bronze | `datasets/intel-berkeley/measurements/` : mesures preparees en JSON |
+| Silver | `datasets/intel-berkeley/meteo/` : mesures validees en Hudi |
+| Gold | `datasets/intel-berkeley/meteo/` : statistiques par station en Hudi |
+| Gold | `datasets/intel-berkeley/reports/` : CSV et rapport JSON telechargeables |
+
+Le fichier original conserve aussi les lignes que le lecteur ne peut pas
+interpreter. Silver applique les regles temperature/humidite/date du module.
+Les doublons station/texte d'horodatage ne donnent qu'une ligne Silver ; en cas
+de valeurs contradictoires, une ligne est choisie de facon deterministe selon
+l'ordre lexical de sa representation JSON normalisee. Le rapport distingue
+les lignes source, mesures lisibles, rejets et doublons.
+
+Le traitement relit les tables Hudi ecrites et verifie que le total des mesures
+Gold correspond exactement au nombre de lignes Silver enregistrees.
+Les anciens exemples ST01/ST02/ST03 restent sous `meteo/`, distincts du dataset.
+
 ## Demarrer (PowerShell, depuis la racine du depot)
 
 Prerequis : Docker Desktop avec moteur Linux, acces Internet pour la premiere construction.
@@ -162,15 +225,17 @@ presentes dans MinIO : 21 mesures Silver et 3 stations Gold.
 | ST03 | 19,74 | 63,88 | 5 |
 
 Le dataset Intel Berkeley est deja dans `ingestion/mqtt/data/data.txt.gz`.
-Le lecteur du projet en tire 2 313 156 mesures. Il doit etre rejoue par le module
-ingestion avant reception dans Bronze ; Storage ne telecharge aucune API meteo.
+Le lecteur du projet en tire 2 313 156 mesures. Le module Storage peut maintenant
+l'importer directement avec les commandes batch ci-dessus. L'autre parcours
+disponible est le rejeu par le module ingestion vers MQTT/Kafka.
 Attention : `ingestion/docker-compose.yml` attend par defaut `/data/data.txt`.
 Pour utiliser l'archive presente, le responsable ingestion peut definir
 `DATA_FILE=/data/data.txt.gz` avant de lancer son Compose.
 
-Les tests de demonstration ne constituent pas une validation des 2,3 millions
-de mesures. Un objet et un commit sont effectues par message : de nombreux petits
-objets peuvent ralentir l'archivage et la lecture batch. Les jobs relisent leur
+Les tests de demonstration restent distincts du rapport du dataset complet.
+Le consommateur Kafka effectue un objet et un commit par message ; l'import
+batch du dataset regroupe au contraire les mesures en fichiers JSON.
+Les jobs relisent leur
 source complete ; aucune lecture incrementale Hudi n'est mise en place.
 Les upserts Gold ne suppriment pas les stations disparues si Silver est reconstruit
 manuellement avec un perimetre plus petit.
