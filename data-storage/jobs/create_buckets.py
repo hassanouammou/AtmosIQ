@@ -1,7 +1,11 @@
 """Create the three buckets without deleting existing objects."""
+from pathlib import Path
+import sys
 import time
 from minio.error import S3Error
-from storage_config import minio_client
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common.config import minio_client
 
 
 def main():

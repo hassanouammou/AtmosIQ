@@ -8,8 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from confluent_kafka import Consumer, Producer
 from confluent_kafka.admin import AdminClient, NewTopic
-from kafka_to_minio import store_message
-from storage_config import minio_client
+from jobs.kafka_to_bronze import store_message
+from common.config import minio_client
 
 
 def main():

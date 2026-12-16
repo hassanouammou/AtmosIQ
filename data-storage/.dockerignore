@@ -2,4 +2,6 @@
 .env.*
 !.env.example
 __pycache__/
+**/__pycache__/
+results/
 tests/

@@ -1,4 +1,6 @@
 """Process all archived Intel measurements and export readable results."""
+
+import sys
 import argparse
 import json
 from datetime import datetime, timezone
@@ -7,13 +9,15 @@ from pathlib import Path
 from pyspark.sql import functions as F
 from pyspark.storagelevel import StorageLevel
 
-from spark_gold import aggregate_gold
-from spark_storage import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
-from storage_config import minio_client
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from jobs.silver_to_gold import aggregate_gold
+from common.spark import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
+from common.config import minio_client
 
 
 def station_reference_summary(rows):
-    reference = Path(__file__).resolve().parents[1] / "ingestion/mqtt/data/mote_locs.txt"
+    reference = Path(__file__).resolve().parents[2] / "ingestion/mqtt/data/mote_locs.txt"
     known = {line.split()[0] for line in reference.read_text().splitlines() if line.strip()}
     unknown = sorted({str(row["station_id"]) for row in rows} - known, key=int)
     return {
@@ -79,7 +83,7 @@ def main():
         if sum(r.total_measures for r in rows) != stored_count:
             raise RuntimeError("Gold counts do not match Silver")
         import csv
-        with (output / "intel_berkeley_gold.csv").open("w", newline="", encoding="utf-8") as handle:
+        with (output / "station_statistics.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=rows[0].asDict().keys())
             writer.writeheader()
             writer.writerows(r.asDict() for r in rows)
@@ -96,8 +100,8 @@ def main():
             "execution": "Complete batch import of the local dataset into Storage; MQTT/Kafka are not used by this batch command",
         })
         report.update(station_reference_summary([r.asDict() for r in rows]))
-        (output / "intel_berkeley_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-        for name in ("intel_berkeley_gold.csv", "intel_berkeley_report.json"):
+        (output / "processing_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        for name in ("station_statistics.csv", "processing_report.json"):
             client.fput_object("gold", f"datasets/intel-berkeley/reports/{name}", str(output / name))
         print(json.dumps(report, indent=2), flush=True)
         result.select("station_id", "avg_temperature", "avg_humidity", "total_measures").orderBy(F.col("station_id").cast("int")).show(70, truncate=False)

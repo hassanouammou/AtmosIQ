@@ -6,9 +6,9 @@ from io import BytesIO
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from storage_config import minio_client
-from spark_storage import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
-from spark_gold import aggregate_gold
+from common.config import minio_client
+from common.spark import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
+from jobs.silver_to_gold import aggregate_gold
 
 
 def main():

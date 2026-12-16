@@ -8,7 +8,7 @@ from minio import Minio
 from urllib3 import PoolManager
 from urllib3.util import Retry, Timeout
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 def minio_client():

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from kafka_to_minio import object_destination, store_message
+from jobs.kafka_to_bronze import object_destination, store_message
 
 
 def message(payload=b'{"station_id":"ST01"}'):
