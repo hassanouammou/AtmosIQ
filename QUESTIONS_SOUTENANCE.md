@@ -36,8 +36,8 @@ branche décrit les DataFrames et pipelines MLlib avec cette API.
 ### 5. Quel est le parcours d'une mesure météo ?
 
 Le simulateur envoie un JSON via MQTT. La passerelle le publie dans Kafka
-`meteo`; `kafka_to_minio.py` écrit Bronze. `spark_to_hudi.py` produit Silver,
-`spark_gold.py` agrège Gold. Les jobs de cette branche lisent Bronze ou Silver
+`meteo`; `data-storage/jobs/kafka_to_bronze.py` écrit Bronze. `data-storage/jobs/bronze_to_silver.py` produit Silver,
+`data-storage/jobs/silver_to_gold.py` agrège Gold. Les jobs de cette branche lisent Bronze ou Silver
 et écrivent des résultats séparés. Airflow et Grafana ne consomment pas encore
 ces résultats de manière intégrée.
 
@@ -56,17 +56,15 @@ possédées par Data Storage.
 
 ### 8. Quelles versions sont réellement confirmées ?
 
-La documentation Storage indique Spark 3.5.x et Hudi 1.0.2; la compose
-d'ingestion indique Kafka 3.8.0. Les patchs Spark, Hadoop, Scala, Java et les
-bundles effectivement lancés ne sont pas fournis dans cette branche. Il faut
-les vérifier dans l'environnement avant de fixer les dépendances.
+Le fichier `data-storage/docker/Dockerfile.spark` fixe Spark 3.5.3, Hudi 1.0.2
+(bundle Scala 2.12), Hadoop AWS 3.3.4, AWS SDK 1.12.262 et Java 17.
+Le Compose d'ingestion indique Kafka 3.8.0.
 
 ### 9. Quel problème d'intégration de schéma avez-vous trouvé ?
 
-Le simulateur émet le timestamp sous `ts`, alors que `spark_to_hudi.py`
-sélectionne `timestamp`; le JSON Storage de test utilise `timestamp`. Les
-lecteurs de cette branche acceptent les deux noms, mais le job Silver commun
-doit être adapté par son propriétaire pour garantir que le champ est présent.
+Le simulateur émet `ts`, tandis que certains exemples utilisent `timestamp`.
+Les lecteurs Data Processing et le module Storage acceptent maintenant les deux
+noms. La validation Storage est centralisée dans `data-storage/common/spark.py`.
 
 ### 10. Pourquoi Spark plutôt que Pandas ?
 
@@ -262,7 +260,7 @@ avec l'équipe orchestration-dashboard.
 
 ### 39. Pourquoi ne pas écrire dans le Gold existant ?
 
-`spark_gold.py` écrit déjà des moyennes par station dans `s3a://gold/meteo/`.
+`data-storage/jobs/silver_to_gold.py` écrit déjà des moyennes par station dans `s3a://gold/meteo/`.
 Cette branche utilise un préfixe distinct `gold/data_processing` pour éviter
 d'écraser les tables du membre Storage.
 

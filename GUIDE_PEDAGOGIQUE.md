@@ -12,10 +12,10 @@ Une station envoie ses mesures météo sous forme de JSON. Le parcours prévu es
 1. Le simulateur produit température, humidité et autres champs.
 2. MQTT transporte le message jusqu'à la passerelle d'ingestion.
 3. La passerelle publie le message sur le topic Kafka `meteo`.
-4. `kafka_to_minio.py` écrit le message JSON dans MinIO, zone **Bronze**.
-5. `spark_to_hudi.py` lit Bronze, valide quelques champs et écrit une table
+4. `data-storage/jobs/kafka_to_bronze.py` écrit le message JSON dans MinIO, zone **Bronze**.
+5. `data-storage/jobs/bronze_to_silver.py` lit Bronze, valide quelques champs et écrit une table
    Hudi **Silver**.
-6. `spark_gold.py` lit Silver et calcule les moyennes et le nombre de mesures
+6. `data-storage/jobs/silver_to_gold.py` lit Silver et calcule les moyennes et le nombre de mesures
    par station dans **Gold**.
 7. Les jobs de cette branche analysent Bronze (pour conserver les rejets) ou
    Silver (pour les mesures validées) et créent des sorties analytiques
@@ -34,12 +34,10 @@ pas écraser la table existante `gold/meteo`.
 
 ### Écart de schéma à connaître
 
-Le simulateur décrit un timestamp nommé `ts`; l'échantillon du membre Storage
-utilise `timestamp`, et `spark_to_hudi.py` sélectionne `timestamp`. Le lecteur
-de cette branche accepte ces deux noms, mais il faut aligner le champ dans le
-pipeline Bronze→Silver pour garantir la lecture de bout en bout. De même, le
-job Storage ne sélectionne pas `pressure`, donc les statistiques de pression
-ne sont pas disponibles depuis Silver.
+Le simulateur utilise `ts` et certains exemples utilisent `timestamp`.
+Le module Storage accepte les deux noms dans `data-storage/common/spark.py`.
+Silver conserve `timestamp` et ajoute une date typée UTC `measurement_ts`.
+Les champs optionnels, dont `pressure`, sont conservés lorsqu'ils sont fournis.
 
 ## 2. Les technologies, simplement
 
@@ -129,7 +127,7 @@ un indicateur de surveillance, jamais une preuve de panne matérielle.
 
 Si une heure manque, `change_since_previous_hour_c` compare aux dernières
 heures disponibles, pas forcément à l'heure immédiatement précédente au
-calendrier. Les agrégations déjà faites par `spark_gold.py` restent intactes;
+calendrier. Les agrégations déjà faites par `data-storage/jobs/silver_to_gold.py` restent intactes;
 elles ne sont pas écrites dans le même chemin.
 
 ## 5. Prévision de température avec MLlib
