@@ -32,7 +32,7 @@ et le DAG Airflow contient encore des tâches à intégrer.
 |---|---|
 | [Ingestion MQTT](./ingestion/mqtt/) | Rejeu ou simulation de mesures météo et publication via Mosquitto. |
 | [Passerelle MQTT-Kafka](./ingestion/bridge.py) | Transmission des messages MQTT vers Kafka. |
-| [Storage](./storage/) | Stockage Bronze dans MinIO, validation et agrégations avec Spark/Hudi. |
+| [Data Storage](./data-storage/) | Stockage Bronze dans MinIO, validation et agrégations avec Spark/Hudi. |
 | [Data Processing](./data_processing/) | Contrôles qualité, anomalies, statistiques batch/streaming et prévision MLlib. |
 | [Orchestration et dashboard](./orchestration/) | Composants Airflow, PostgreSQL et Grafana. |
 
@@ -68,7 +68,7 @@ S3A/MinIO correspondant à l’environnement avant d’exécuter ces traitements
 
 ```text
 ingestion/          Sources météo, MQTT et passerelle Kafka
-storage/            Consommation Kafka, MinIO et jobs Spark/Hudi
+data-storage/       Consommation Kafka, MinIO et jobs Spark/Hudi
 data_processing/    Qualité, analyses, streaming et prévision
 orchestration/      DAG Airflow, PostgreSQL et configuration Grafana
 GUIDE_PEDAGOGIQUE.md
