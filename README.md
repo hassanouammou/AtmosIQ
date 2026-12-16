@@ -25,7 +25,9 @@ si MinIO est utilisé; ils ne remplacent pas `gold/meteo`.
   MinIO, donc Spark doit être fourni séparément.
 - La validation Storage élimine certaines mesures hors limites de Silver sans
   enregistrer leurs motifs. Lire Silver seul ne permet donc pas de reconstituer
-  ces anomalies; le job de qualité doit lire Bronze.
+  ces anomalies; le job de qualité doit lire Bronze. Pour la prévision, Silver
+  est préférable car Storage a déjà filtré les mesures et écrit une table
+  Hudi; le job de prévision filtre lui aussi les valeurs de base.
 - Le simulateur publie `ts`, tandis que le script Bronze→Silver sélectionne
   `timestamp`. Le JSON de test Storage, lui, utilise `timestamp`. Le traitement
   de cette branche accepte les deux noms, mais la compatibilité complète exige
@@ -52,6 +54,46 @@ si MinIO est utilisé; ils ne remplacent pas `gold/meteo`.
 | `data_processing/tests/test_processing.py` | Tests ciblés sur les contrôles, statistiques et labels de prévision. |
 | `GUIDE_PEDAGOGIQUE.md` | Explication détaillée des traitements et de leurs limites. |
 | `QUESTIONS_SOUTENANCE.md` | Questions/réponses et exercices de préparation. |
+| `QUESTIONS_SOUTENANCE_EQUIPE.md` | Banque de questions transversales sur l'architecture de l'équipe. |
+
+## Choix des sources pour Data Processing
+
+Le code accepte `--source bronze` et `--source silver`; le défaut reste `csv`
+pour préserver l'exemple local. Le choix dépend du résultat recherché :
+
+- **Qualité et traçabilité des rejets : Bronze.** Cette source conserve les
+  messages avant les filtres Storage, ce qui permet d'annoter les lignes
+  invalides et de produire les métriques qualité.
+- **Prévision : Silver de préférence.** Cette source contient les mesures
+  validées par Storage et est lue comme une table Hudi. Le job exige toujours
+  suffisamment de paires features/cible; Silver ne garantit pas à lui seul un
+  historique suffisant.
+
+Exemples pour un environnement Spark configuré avec les connecteurs et
+variables MinIO nécessaires :
+
+```powershell
+spark-submit data_processing/quality_and_processing.py `
+  --source bronze `
+  --input s3a://bronze/meteo/ `
+  --output-base s3a://gold/data_processing
+
+spark-submit data_processing/temperature_forecast.py `
+  --source silver `
+  --input s3a://silver/meteo/ `
+  --output-base s3a://gold/data_processing `
+  --model-path s3a://gold/data_processing/temperature_model
+```
+
+Le premier job conserve les lignes rejetées dans ses résultats annotés; ses
+statistiques météo sont calculées sur les lignes qu'il classe valides. Le
+second job entraîne uniquement si le volume de paires et la taille du jeu de
+test atteignent les seuils configurés. Il faut mesurer les volumes réels et
+vérifier le statut produit avant d'annoncer des métriques.
+
+Cette recommandation ne remplace pas l'alignement du schéma entre simulateur
+(`ts`) et job Storage (`timestamp`), ni la mise à jour des commandes du DAG
+Airflow par l'équipe responsable de l'orchestration.
 
 ## Prérequis et versions
 
