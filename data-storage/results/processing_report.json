@@ -11,7 +11,7 @@
   "bronze_files": 232,
   "bronze_path": "s3a://bronze/datasets/intel-berkeley/measurements/21d156880db48eb140390beffc18b017282777cdc41e30e665072544ecf0913e/",
   "source_path": "s3a://bronze/datasets/intel-berkeley/source/data.txt",
-  "executed_at": "2026-12-16T00:36:05.431620+00:00",
+  "executed_at": "2026-12-16T00:44:35.842519+00:00",
   "bronze_read_measurements": 2313156,
   "valid_before_deduplication": 1903158,
   "rejected_by_silver": 409998,

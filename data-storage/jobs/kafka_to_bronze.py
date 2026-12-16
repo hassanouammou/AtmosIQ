@@ -1,11 +1,15 @@
 """Archive each Kafka payload before acknowledging its offset."""
+from pathlib import Path
+import sys
 import json
 import logging
 import os
 from io import BytesIO
 from urllib.parse import quote
 from confluent_kafka import Consumer, KafkaException
-from storage_config import minio_client
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common.config import minio_client
 
 LOG = logging.getLogger(__name__)
 
@@ -37,7 +41,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     client = minio_client()
     if not client.bucket_exists("bronze"):
-        raise RuntimeError("Run init_storage.py before starting the consumer")
+        raise RuntimeError("Run jobs/create_buckets.py before starting the consumer")
     consumer = Consumer({
         "bootstrap.servers": os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9094"),
         "group.id": os.getenv("KAFKA_GROUP_ID", "atmosiq-storage-v1"),

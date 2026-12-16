@@ -1,7 +1,11 @@
 """Aggregate the complete Silver snapshot by station into Gold Hudi."""
+from pathlib import Path
+import sys
 import os
 from pyspark.sql import functions as F
-from spark_storage import create_spark, hudi_options
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common.spark import create_spark, hudi_options
 
 
 def aggregate_gold(silver):

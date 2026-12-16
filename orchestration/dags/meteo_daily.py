@@ -43,12 +43,12 @@ with DAG(
 
     bronze_to_silver = BashOperator(
         task_id="bronze_to_silver",  # M3
-        bash_command=f"{SPARK} /opt/atmosiq/storage/spark_to_hudi.py",
+        bash_command=f"{SPARK} /opt/atmosiq/data-storage/jobs/bronze_to_silver.py",
     )
 
     silver_to_gold = BashOperator(
         task_id="silver_to_gold",  # M3
-        bash_command=f"{SPARK} /opt/atmosiq/storage/spark_gold.py",
+        bash_command=f"{SPARK} /opt/atmosiq/data-storage/jobs/silver_to_gold.py",
     )
 
     quality_and_stats = BashOperator(

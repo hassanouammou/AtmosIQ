@@ -1,6 +1,10 @@
 """Validate Bronze JSON messages and upsert the Silver Hudi table."""
+from pathlib import Path
+import sys
 import os
-from spark_storage import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common.spark import BRONZE_SCHEMA, create_spark, hudi_options, prepare_silver
 
 
 def main():
