@@ -22,9 +22,10 @@ Le parcours visé pour les données est le suivant :
 5. Airflow, PostgreSQL et Grafana fournissent les composants d’orchestration et
    de visualisation.
 
-Les modules sont développés séparément et ne forment pas encore un déploiement
-entièrement automatisé : certains traitements Spark sont lancés manuellement
-et le DAG Airflow contient encore des tâches à intégrer.
+Les modules ont des environnements Docker Compose distincts. Le DAG Airflow
+décrit le parcours quotidien et appelle les jobs Spark et le chargement
+PostgreSQL; une exécution réelle dépend toutefois des services, chemins et
+connecteurs disponibles dans l'environnement de déploiement.
 
 ## Modules
 
@@ -57,14 +58,30 @@ et configure tout le pipeline de bout en bout.
 - Pour importer le dataset complet, lancer MinIO/Spark et consulter les résultats,
   consultez le [guide Data Storage](./data-storage/README.md).
 - Pour les traitements Spark, les paramètres, les limites et les tests,
-  consultez le [guide Data Processing](./GUIDE_PEDAGOGIQUE.md).
+  consultez le [README détaillé du module](./README_DATA_PROCESSING.md).
 - Pour Airflow et Grafana, consultez le
   [guide Orchestration](./orchestration/README.md).
 
-Les résultats Data Processing sont écrits séparément sous
-`gold/data_processing` afin de ne pas remplacer les agrégats existants sous
-`gold/meteo`. Vérifiez la disponibilité des connecteurs Spark, Hudi, Kafka et
-S3A/MinIO correspondant à l’environnement avant d’exécuter ces traitements.
+Les exécutions manuelles peuvent écrire leurs résultats sous
+`gold/data_processing`, séparément des agrégats Storage `gold/meteo`. Le DAG
+écrit les sorties destinées au chargeur PostgreSQL sous
+`s3a://silver/quality/`. Vérifiez les connecteurs Spark, Hudi, Kafka et
+S3A/MinIO de l’environnement avant d'exécuter ces traitements.
+
+### Source Data Processing : Bronze pour la qualité, Silver pour la prévision
+
+Le job qualité lit **Bronze** afin d'annoter aussi les événements invalides
+avant leur filtrage par Storage. La prévision lit **Silver**, qui contient les
+mesures déjà validées. Le DAG applique ces deux choix et écrit les sorties
+Data Processing sous `s3a://silver/quality/`, chemin attendu par le chargeur
+PostgreSQL. Silver reste filtrée : elle ne remplace donc pas Bronze pour
+l'audit des rejets, et le modèle doit encore confirmer qu'il a assez de paires
+pour s'entraîner.
+
+Le code source du simulateur peut envoyer le timestamp sous `ts`; le job
+Storage courant accepte `ts` ou `timestamp` et écrit un champ `timestamp`
+normalisé dans Silver. La version réellement déployée doit conserver ce
+contrat.
 
 ## Structure du dépôt
 
@@ -73,8 +90,7 @@ ingestion/          Sources météo, MQTT et passerelle Kafka
 data-storage/       Consommation Kafka, MinIO et jobs Spark/Hudi
 data_processing/    Qualité, analyses, streaming et prévision
 orchestration/      DAG Airflow, PostgreSQL et configuration Grafana
-GUIDE_PEDAGOGIQUE.md
-QUESTIONS_SOUTENANCE.md
+README_DATA_PROCESSING.md
 ```
 
 Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
@@ -129,7 +145,12 @@ Pour afficher les résultats exportés depuis la racine du dépôt :
 ```
 
 ### Orchestration Airflow
-Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark et de l'ingestion, bronze → silver → gold, qualité et statistiques, prévisions, puis chargement et vues PostgreSQL. Les derniers runs sont tous réussis.
+Le DAG `meteo_daily` (@daily) définit sept tâches en chaîne : vérification de
+Bronze, Bronze→Silver, Silver→Gold, qualité/statistiques depuis Bronze,
+prévision depuis Silver, chargement PostgreSQL et création des vues. Vérifier
+les logs Airflow et les données PostgreSQL après chaque changement de source ou
+de schéma; la présence du DAG ne garantit pas à elle seule une exécution
+réussie dans tous les environnements.
 
 ![Airflow DAG meteo_daily](docs/screenshots/airflow_dag_graph.png)
 
@@ -148,3 +169,6 @@ Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark
 | R²       | 0,941  | -        |
 
 > Ces valeurs sont calculées sur le petit jeu de démonstration (4 mesures) : elles illustrent le fonctionnement du pipeline mais ne sont pas représentatives.
+> Vérifier leur provenance et le nombre d'exemples de test avant de les
+> présenter : le CSV de cinq lignes fourni ne suffit pas à produire ces scores
+> avec les seuils actuels de `temperature_forecast.py`.
