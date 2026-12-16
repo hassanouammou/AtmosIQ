@@ -58,8 +58,7 @@ et configure tout le pipeline de bout en bout.
 - Pour importer le dataset complet, lancer MinIO/Spark et consulter les résultats,
   consultez le [guide Data Storage](./data-storage/README.md).
 - Pour les traitements Spark, les paramètres, les limites et les tests,
-  consultez le [guide Data Processing](./GUIDE_PEDAGOGIQUE.md) et le
-  [README détaillé du module](./README_DATA_PROCESSING.md).
+  consultez le [README détaillé du module](./README_DATA_PROCESSING.md).
 - Pour Airflow et Grafana, consultez le
   [guide Orchestration](./orchestration/README.md).
 
@@ -92,10 +91,6 @@ data-storage/       Consommation Kafka, MinIO et jobs Spark/Hudi
 data_processing/    Qualité, analyses, streaming et prévision
 orchestration/      DAG Airflow, PostgreSQL et configuration Grafana
 README_DATA_PROCESSING.md
-GUIDE_PEDAGOGIQUE.md
-QUESTIONS_SOUTENANCE.md
-QUESTIONS_SOUTENANCE_EQUIPE.md
-QUESTIONS_SOUTENANCE_EQUIPE.md
 ```
 
 Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
