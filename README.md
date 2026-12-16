@@ -54,6 +54,8 @@ et configure tout le pipeline de bout en bout.
 
 - Pour le simulateur et le rejeu MQTT, consultez le
   [guide Ingestion](./ingestion/mqtt/README.md).
+- Pour importer le dataset complet, lancer MinIO/Spark et consulter les résultats,
+  consultez le [guide Data Storage](./data-storage/README.md).
 - Pour les traitements Spark, les paramètres, les limites et les tests,
   consultez le [guide Data Processing](./GUIDE_PEDAGOGIQUE.md).
 - Pour Airflow et Grafana, consultez le
@@ -79,6 +81,52 @@ Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
 pas un historique suffisant pour évaluer la qualité d’un modèle de prévision.
 
 ## Résultats
+
+### Data Storage — dataset Intel Berkeley
+
+Le module [`data-storage/`](./data-storage/README.md) archive les données dans
+**MinIO**, les valide avec **Spark** et organise les tables avec **Apache Hudi**.
+Il accepte les messages Kafka et permet aussi de traiter directement le dataset
+Intel Berkeley complet, fourni dans `ingestion/mqtt/data/data.txt.gz`.
+
+```text
+Dataset décompressé → Bronze → Silver → Gold → Exports CSV et JSON
+```
+
+Résultats vérifiés du traitement complet du dataset :
+
+| Couche | Résultat |
+|---|---|
+| Bronze | 2 313 156 mesures lisibles archivées en 232 lots, avec le fichier source complet. |
+| Silver | 1 903 158 mesures validées enregistrées dans une table Hudi. |
+| Gold | Statistiques pour 58 identifiants : température moyenne, humidité moyenne et nombre de mesures. |
+
+Les contrôles Silver rejettent 409 998 mesures. Les lignes rejetées ou illisibles
+restent conservées dans Bronze. Les 58 identifiants incluent 5 valeurs absentes
+du référentiel des capteurs, signalées dans le rapport.
+
+Consulter les [statistiques CSV](./data-storage/results/station_statistics.csv)
+et le [rapport de traitement](./data-storage/results/processing_report.json).
+Ce traitement batch lit le dataset directement ; les résultats Airflow, Grafana
+et MLlib présentés ci-dessous proviennent de leur jeu de démonstration distinct.
+
+**Bronze — fichier source, lots de mesures et manifeste d'import.**
+
+![Dataset Intel Berkeley archivé dans Bronze](./data-storage/docs/screenshots/bronze-dataset.png)
+
+**Silver — table Apache Hudi contenant les mesures validées.**
+
+![Table Silver et métadonnées Hudi dans MinIO](./data-storage/docs/screenshots/silver-hudi.png)
+
+**Gold — statistiques et rapport téléchargeables dans MinIO.**
+
+![Exports CSV et JSON des résultats Gold](./data-storage/docs/screenshots/gold-reports.png)
+
+Pour afficher les résultats exportés depuis la racine du dépôt :
+
+```powershell
+.\data-storage\storage.ps1 results
+```
 
 ### Orchestration Airflow
 Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark et de l'ingestion, bronze → silver → gold, qualité et statistiques, prévisions, puis chargement et vues PostgreSQL. Les derniers runs sont tous réussis.
