@@ -1,0 +1,33 @@
+{
+  "dataset": "Intel Berkeley Lab",
+  "replay_id": "intel-8f011a16991c400c9a266e6bf23c9049",
+  "source_file": "/opt/atmosiq/ingestion/mqtt/data/data.txt",
+  "requested_max_rows": 1000,
+  "parsed_measurements": 1000,
+  "bronze_files": 1000,
+  "bronze_path": "s3a://bronze/replays/intel-8f011a16991c400c9a266e6bf23c9049/meteo/",
+  "transport": "Intel dataset -> MQTT -> Kafka meteo -> MinIO Bronze",
+  "payloads_verified": true,
+  "kafka_offsets_verified": true,
+  "kafka_last_offsets": {
+    "2": 999
+  },
+  "payload_checksum_sum_sha256": "4c342dccdaeb12f330ca0af71513664efd28e02de39dbac5da8d01399d3a04b4",
+  "published_at": "2026-12-17T11:19:16.207820+00:00",
+  "executed_at": "2026-12-17T11:19:53.336866+00:00",
+  "bronze_read_measurements": 1000,
+  "valid_before_deduplication": 999,
+  "rejected_by_silver": 1,
+  "duplicate_station_timestamp_rows": 0,
+  "silver_stored_measurements": 999,
+  "gold_stations": 1,
+  "silver_path": "s3a://silver/replays/intel-8f011a16991c400c9a266e6bf23c9049/meteo/",
+  "gold_path": "s3a://gold/replays/intel-8f011a16991c400c9a266e6bf23c9049/meteo/",
+  "gold_total_measures": 999,
+  "deduplication": "One row per station and timestamp text; lexicographically first complete normalized row on conflicts",
+  "execution": "Dataset replay through MQTT/Kafka, followed by batch Silver/Gold processing",
+  "location_reference_station_ids": 54,
+  "gold_ids_without_location_reference": [],
+  "gold_measurements_without_location_reference": 0,
+  "station_validation": "Non-empty station ID; identifiers absent from mote_locs.txt are retained and reported, not silently discarded"
+}

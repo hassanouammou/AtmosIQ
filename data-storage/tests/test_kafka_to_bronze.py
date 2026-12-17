@@ -57,6 +57,14 @@ class ConsumerTests(unittest.TestCase):
         _, name = object_destination(message(b'{"station_id":"a/b"}'))
         self.assertTrue(name.startswith("meteo/a%2Fb/"))
 
+    def test_replays_are_isolated_and_keep_kafka_offset(self):
+        _, name = object_destination(message(b'{"station_id":"1","replay_id":"intel-abc"}'))
+        self.assertEqual(name, "replays/intel-abc/meteo/1/meteo_partition_1_offset_42.json")
+
+    def test_replay_id_cannot_create_extra_prefix_levels(self):
+        _, name = object_destination(message(b'{"station_id":"1","replay_id":"a/b"}'))
+        self.assertTrue(name.startswith("replays/a%2Fb/meteo/1/"))
+
 
 if __name__ == "__main__":
     unittest.main()

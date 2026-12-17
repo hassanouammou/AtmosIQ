@@ -28,6 +28,7 @@ data-storage/
 ├── README.md                  Guide de la partie stockage
 ├── storage.ps1                Commandes simples pour Windows
 ├── docker-compose.yml         Services MinIO et Spark
+├── docker-compose.kafka.yml   Flux MQTT, Kafka, passerelle et rejeu du dataset
 ├── requirements.txt           Dépendances Python
 ├── .env.example               Exemple de configuration
 ├── docs/screenshots/          Captures de la console MinIO
@@ -38,6 +39,7 @@ data-storage/
 │   ├── create_buckets.py      Créer les buckets Bronze, Silver et Gold
 │   ├── prepare_dataset.py     Décompresser le dataset
 │   ├── import_dataset.py      Archiver le dataset complet dans Bronze
+│   ├── replay_dataset.py      Envoyer le dataset via MQTT et vérifier Kafka/Bronze
 │   ├── process_dataset.py     Produire Silver, Gold et les exports
 │   ├── kafka_to_bronze.py     Archiver les messages Kafka
 │   ├── bronze_to_silver.py    Valider les messages Bronze
@@ -46,11 +48,14 @@ data-storage/
 │   ├── Dockerfile.consumer    Image Python pour MinIO et Kafka
 │   └── Dockerfile.spark       Image Spark et connecteurs Hudi/S3A
 ├── results/
+│   ├── kafka/                 Rapport et statistiques du dernier rejeu Kafka
 │   ├── station_statistics.csv Résultats du dataset réel
 │   └── processing_report.json Rapport de la dernière exécution
 └── tests/
     ├── test_kafka_to_bronze.py Tests des écritures et des offsets Kafka
     ├── test_dataset_import.py  Tests du réimport et de la séparation des lots
+    ├── test_mqtt_bridge.py    Confirmation MQTT après livraison Kafka
+    ├── test_replay_dataset.py Vérification des contenus transportés
     ├── check_pipeline.py      Vérification MinIO → Silver → Gold
     └── check_kafka.py         Vérification avec un broker réservé aux tests
 ```
@@ -88,7 +93,9 @@ Conserver le `.env` existant lorsqu'il est déjà configuré. Il n'est pas versi
 | `import` | Archive le fichier source complet et les mesures lisibles dans Bronze. |
 | `process` | Valide les mesures, écrit Silver et Gold, vérifie les totaux et copie les exports dans `results/`. |
 | `results` | Affiche les statistiques de la dernière exécution exportée. |
-| `test` | Exécute les tests Kafka et les tests de réimport du dataset. |
+| `kafka` | Rejoue 1 000 mesures réelles via MQTT/Kafka, vérifie Bronze et produit Silver/Gold. |
+| `kafka-results` | Affiche le dernier rapport et les statistiques du rejeu Kafka. |
+| `test` | Exécute les 17 tests du stockage, du réimport et de la passerelle MQTT/Kafka. |
 | `build` | Reconstruit les images après une modification du code ou des dépendances. |
 | `stop` | Arrête les services en conservant leurs données. |
 
@@ -179,31 +186,84 @@ et l'historique Hudi ; le nombre de mesures figure dans le rapport de traitement
 
 ## Recevoir un flux Kafka
 
-Le traitement batch du dataset utilise directement MinIO. L'autre entrée de votre
-partie reçoit les messages du topic Kafka `meteo` :
+Le flux intégré utilise le vrai dataset Intel comme source :
 
 ```text
-Kafka → jobs/kafka_to_bronze.py → bronze/meteo/<station>/
+Dataset Intel → Rejeu Python → MQTT → Passerelle → Kafka (meteo)
+                                                    ↓
+                                            Consommateur stockage
+                                                    ↓
+                                           Bronze → Silver → Gold
 ```
 
-Lorsque le broker du projet est démarré, le connecter une fois au réseau partagé,
-puis démarrer le consommateur :
+Depuis la racine, avec Docker Desktop démarré :
 
 ```powershell
-docker network connect atmosiq-net kafka
-docker compose -f data-storage/docker-compose.yml --profile ingestion up -d --build consumer
-docker compose -f data-storage/docker-compose.yml logs -f consumer
+.\data-storage\storage.ps1 kafka
+.\data-storage\storage.ps1 kafka-results
 ```
 
-Si Kafka est déjà connecté à ce réseau, ne pas rejouer `network connect`.
-Dans Docker, l'adresse par défaut est `kafka:9092`. Les paramètres disponibles sont
-`KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC` et `KAFKA_GROUP_ID` dans `data-storage/.env`.
+La commande décompresse le dataset si nécessaire, construit les petites images
+Python, démarre MQTT, Kafka et les services de stockage sur `atmosiq-net`, puis
+attend que la passerelle soit abonnée avant d'envoyer les mesures.
+Elle attend ensuite leur arrivée dans Bronze avant de lancer Spark.
+Les conteneurs du flux sont nommés `atmosiq-kafka`, `atmosiq-mqtt` et `atmosiq-bridge`.
+Les ports hôte 1883 et 9094 doivent être disponibles ; ne pas démarrer simultanément
+les autres Compose d'ingestion sur ces mêmes ports.
+
+Par défaut, le rejeu envoie les **1 000 premières mesures interprétables du vrai
+dataset**, dans l'ordre du fichier, à 100 messages/s. Il ne génère pas de données
+fictives. Ce début du fichier concerne l'identifiant `1` : le résultat peut donc
+contenir une seule station avec de nombreuses mesures.
+
+```powershell
+# Choisir le volume et la cadence
+.\data-storage\storage.ps1 kafka -MaxRows 10000 -Rate 200
+
+# Parcourir tout le dataset (exécution longue, non effectuée pour la validation)
+.\data-storage\storage.ps1 kafka -MaxRows 0 -Rate 200
+```
+
+Chaque exécution crée un identifiant unique et stocke ses données sous
+`bronze/replays/<identifiant>/meteo/`, puis dans les chemins correspondants des
+buckets Silver et Gold. Les résultats locaux sont dans [`results/kafka/`](results/kafka/).
+Les résultats de l'import direct complet restent dans leurs propres chemins.
+
+Validation du 17 décembre 2026 : **1 000 mesures reçues dans Bronze, 999 mesures
+Silver, 1 rejet et 1 identifiant Gold**. Le [rapport Kafka](results/kafka/processing_report.json)
+contient les chemins, les offsets et les preuves de vérification du transport.
+Ces compteurs concernent ce rejeu limité ; les 2 313 156 mesures de l'import direct
+n'ont pas encore toutes été rejouées dans Kafka.
+
+La vérification compare le nombre de messages et la somme modulo 2²⁵⁶ des empreintes
+SHA-256 des contenus envoyés et archivés. Un contenu manquant, modifié ou dupliqué
+fait échouer la vérification. Les noms d'objets conservent les partitions et offsets
+Kafka ; la commande vérifie aussi les offsets confirmés du groupe de stockage.
+
+La passerelle confirme les messages MQTT après livraison Kafka. Le consommateur
+confirme les offsets Kafka après écriture MinIO. Le broker Kafka utilise un volume
+persistant. MQTT reste configuré pour le développement, sans persistance disque ;
+le flux ne constitue pas une garantie de livraison unique de bout en bout.
+
+Pour observer les services :
+
+```powershell
+docker compose -f data-storage/docker-compose.yml -f data-storage/docker-compose.kafka.yml --profile ingestion logs -f bridge consumer
+```
+
+Le rejeu utilise `kafka:9092`, le topic `meteo` et le groupe `atmosiq-storage-v1`.
+La réception et l'archivage sont continus ; Silver et Gold sont calculés en batch
+après le rejeu. Cette commande n'intègre pas encore Airflow, PostgreSQL ou Grafana.
+
+Pour un broker externe déjà disponible sur `atmosiq-net`, le consommateur seul reste
+configurable avec `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC` et `KAFKA_GROUP_ID` dans `.env`.
 
 Le message original est écrit avant son commit Kafka. Une erreur arrête le
 consommateur avant les messages suivants. Le nom topic/partition/offset permet
 une reprise dans le même historique Kafka sans créer un second objet.
 Les messages invalides sont archivés sous `bronze/rejected/invalid/`.
 
+Les messages sans `replay_id` restent sous `bronze/meteo/<station>/`.
 Pour traiter cette entrée, les jobs `bronze_to_silver.py` et `silver_to_gold.py`
 utilisent par défaut les chemins `meteo/`. Les variables `BRONZE_PATH`,
 `SILVER_PATH` et `GOLD_HUDI_PATH` permettent de les configurer. Le traitement complet

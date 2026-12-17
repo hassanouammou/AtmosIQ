@@ -22,6 +22,8 @@ def object_destination(message):
         if station is None or not str(station).strip():
             raise ValueError("Missing station_id")
         prefix = f"meteo/{quote(str(station).strip(), safe='')}"
+        if data.get("replay_id"):
+            prefix = f"replays/{quote(str(data['replay_id']), safe='')}/{prefix}"
     except (ValueError, TypeError, UnicodeDecodeError):
         prefix = "rejected/invalid"
     topic = quote(message.topic(), safe="")

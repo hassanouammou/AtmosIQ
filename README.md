@@ -101,6 +101,9 @@ Le module [`data-storage/`](./data-storage/README.md) archive les données dans
 **MinIO**, les valide avec **Spark** et organise les tables avec **Apache Hudi**.
 Il accepte les messages Kafka et permet aussi de traiter directement le dataset
 Intel Berkeley complet, fourni dans `ingestion/mqtt/data/data.txt.gz`.
+Un scénario documenté rejoue également les mesures via MQTT et Kafka avant leur
+traitement, avec des résultats séparés par rejeu. Voir le
+[guide Data Storage](./data-storage/README.md) pour le lancer.
 
 ```text
 Dataset décompressé → Bronze → Silver → Gold → Exports CSV et JSON

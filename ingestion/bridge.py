@@ -1,52 +1,89 @@
+"""Forward MQTT measurements; acknowledge MQTT after Kafka delivery."""
 import json
 import os
+from pathlib import Path
+
 import paho.mqtt.client as mqtt
 from confluent_kafka import Producer
 
-MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-KAFKA_SERVER = os.getenv("KAFKA_SERVER", "localhost:9094")
-TOPIC = "meteo"
-
-producer = Producer({"bootstrap.servers": KAFKA_SERVER, "acks": "all"})
-compteur = 0
-invalides = 0
+READY = Path("/tmp/atmosiq-bridge-ready")
 
 
-def on_connect(client, userdata, flags, reason_code, properties):
-    print("Connecte a MQTT, code :", reason_code, flush=True)
-    client.subscribe("meteo/#", qos=1)
+def main():
+    READY.unlink(missing_ok=True)
+    producer = Producer({
+        "bootstrap.servers": os.getenv("KAFKA_SERVER", "localhost:9094"),
+        "acks": "all",
+    })
+    topic = os.getenv("KAFKA_TOPIC", "meteo")
+    producer.list_topics(topic=topic, timeout=20)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                         client_id="bridge-meteo", clean_session=False,
+                         manual_ack=True)
+    failures = []
+    counts = {"delivered": 0, "invalid": 0}
 
+    def on_connect(client, userdata, flags, reason_code, properties):
+        if not reason_code.is_failure:
+            client.subscribe("meteo/#", qos=1)
 
-def on_message(client, userdata, msg):
-    global compteur, invalides
+    def on_subscribe(client, userdata, mid, reason_codes, properties):
+        if any(code.is_failure for code in reason_codes):
+            failures.append("MQTT subscription rejected")
+            client.disconnect()
+            return
+        READY.touch()
+        print("READY: MQTT meteo/# -> Kafka " + topic, flush=True)
+
+    def on_disconnect(client, userdata, flags, reason_code, properties):
+        READY.unlink(missing_ok=True)
+
+    def on_message(client, userdata, message):
+        try:
+            data = json.loads(message.payload)
+            station = str(data["station_id"])
+        except (ValueError, KeyError, TypeError):
+            counts["invalid"] += 1
+            client.ack(message.mid, message.qos)
+            return
+
+        def delivered(error, record):
+            if error:
+                failures.append(str(error))
+                client.disconnect()
+            else:
+                client.ack(message.mid, message.qos)
+                counts["delivered"] += 1
+
+        try:
+            producer.produce(topic, key=station, value=message.payload,
+                             on_delivery=delivered)
+        except Exception as error:
+            failures.append(str(error))
+            client.disconnect()
+
+    client.on_connect = on_connect
+    client.on_subscribe = on_subscribe
+    client.on_disconnect = on_disconnect
+    client.on_message = on_message
+    client.connect(os.getenv("MQTT_HOST", "localhost"),
+                   int(os.getenv("MQTT_PORT", "1883")))
     try:
-        data = json.loads(msg.payload)
-        station = str(data["station_id"])
-    except (ValueError, KeyError, TypeError):
-        invalides += 1
-        print("Message invalide ignore :", msg.payload[:80], flush=True)
-        return
-    producer.produce(TOPIC, key=station, value=msg.payload)
-    producer.poll(0)
-    compteur += 1
-    if compteur % 1000 == 0:
-        print(f"{compteur} messages envoyes a Kafka ({invalides} invalides)", flush=True)
+        while not failures:
+            result = client.loop(timeout=0.1)
+            producer.poll(0)
+            if result != mqtt.MQTT_ERR_SUCCESS:
+                raise RuntimeError("MQTT connection lost; restarting bridge")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        producer.flush(30)
+        READY.unlink(missing_ok=True)
+        client.disconnect()
+        print(json.dumps(counts), flush=True)
+    if failures:
+        raise RuntimeError("Kafka delivery failed: " + failures[0])
 
 
-client = mqtt.Client(
-    mqtt.CallbackAPIVersion.VERSION2,
-    client_id="bridge-meteo",
-    clean_session=False,
-)
-client.on_connect = on_connect
-client.on_message = on_message
-client.connect(MQTT_HOST, MQTT_PORT)
-
-try:
-    client.loop_forever()
-except KeyboardInterrupt:
-    pass
-finally:
-    producer.flush()
-    print(f"Arret propre : {compteur} messages envoyes.", flush=True)
+if __name__ == "__main__":
+    main()
