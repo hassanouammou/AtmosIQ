@@ -154,7 +154,7 @@
           "format": "table",
           "hide": false,
           "rawQuery": true,
-          "rawSql": "SELECT round(avg(temperature)::numeric, 1) AS \"Température moyenne\"\r\nFROM gold_mesures_horaires\r\nWHERE ts > now() - interval '24 hours'",
+          "rawSql": "SELECT round(avg(temperature)::numeric, 1) AS \"Température moyenne\"\r\nFROM gold_mesures_horaires\r\nWHERE $__timeFilter(ts)",
           "refId": "C",
           "sql": {
             "columns": [
@@ -647,8 +647,8 @@
       {
         "current": {
           "selected": true,
-          "text": "ST01",
-          "value": "ST01"
+          "text": "1",
+          "value": "1"
         },
         "datasource": {
           "type": "grafana-postgresql-datasource",
@@ -671,13 +671,13 @@
     ]
   },
   "time": {
-    "from": "now-24h",
-    "to": "now+24h"
+    "from": "2004-02-28T00:00:00.000Z",
+    "to": "2004-04-06T00:00:00.000Z"
   },
   "timepicker": {},
   "timezone": "browser",
   "title": "AtmosIQ - Météo",
   "uid": "ag5enlkzgcu80b",
-  "version": 6,
+  "version": 7,
   "weekStart": ""
 }

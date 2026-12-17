@@ -140,16 +140,20 @@ La validation sur 1 000 mesures réelles a produit **999 mesures Silver et 1 rej
 avec contrôle des contenus transportés et des offsets Kafka.
 Le [rapport du rejeu](./data-storage/results/kafka/processing_report.json) et les
 [instructions du flux](./data-storage/README.md#recevoir-un-flux-kafka) permettent
-de reproduire cette exécution. Le DAG manuel `meteo_replay` est configuré pour
-publier un rejeu identifié dans PostgreSQL/Grafana ; son exécution Airflow et
-l'affichage du rejeu complet de 2,3 millions de mesures restent à valider.
+de reproduire cette exécution. Ce rejeu de 1 000 mesures est distinct du parcours
+complet déjà stocké en batch. Pour envoyer les résultats Data Processing du
+dataset complet vers PostgreSQL/Grafana sans rejouer 2,3 millions de messages
+Kafka, lancer le DAG manuel `meteo_full_dataset`, décrit dans le
+[guide Orchestration](./orchestration/README.md#afficher-le-dataset-complet).
+Son exécution Airflow reste à valider.
 
 ### Orchestration Airflow
 Le DAG `meteo_daily` (@daily) traite le flux partagé Bronze/Silver. Le DAG manuel
-`meteo_replay` est prévu pour traiter un `replay_id` produit par le rejeu Kafka,
-puis actualiser PostgreSQL et les vues utilisées par Grafana. Son exécution
-Airflow n'a pas encore été validée. Les captures ci-dessous montrent encore les
-données de démonstration, pas un rejeu complet du dataset.
+`meteo_replay` est prévu pour traiter un `replay_id` produit par le rejeu Kafka.
+Le DAG manuel `meteo_full_dataset` utilise les tables batch complètes et peut
+charger les statistiques, prévisions et vues Grafana du dataset Intel Berkeley.
+Ces nouveaux DAGs n'ont pas encore été exécutés de bout en bout ; les captures
+ci-dessous montrent les données du dashboard de démonstration.
 
 ![Airflow DAG meteo_daily](docs/screenshots/airflow_dag_graph.png)
 

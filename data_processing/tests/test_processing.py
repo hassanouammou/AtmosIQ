@@ -1,8 +1,12 @@
+import json
+import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from data_processing.common import read_weather
 from data_processing.quality_and_processing import (
     build_quality_metrics,
     build_weather_statistics,
@@ -110,6 +114,32 @@ class ProcessingTests(unittest.TestCase):
         self.assertEqual(first_hour.min_temperature, 10.0)
         self.assertEqual(first_hour.max_temperature, 14.0)
         self.assertEqual(station_row.valid_measurements, 3)
+
+    def test_bronze_reader_loads_storage_json_batch_arrays(self):
+        records = [
+            {
+                "station_id": "ST-1",
+                "timestamp": "2004-02-28T00:58:46Z",
+                "temperature": "20.0",
+                "humidity": "50.0",
+            },
+            {
+                "station_id": "ST-2",
+                "timestamp": "2004-02-28T01:00:00Z",
+                "temperature": "21.0",
+                "humidity": "55.0",
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            batch_file = Path(directory) / "part-00000.json"
+            batch_file.write_text(json.dumps(records), encoding="utf-8")
+
+            bronze = read_weather(self.spark, "bronze", directory)
+
+            rows = bronze.orderBy("station_id").collect()
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([row.station_id for row in rows], ["ST-1", "ST-2"])
 
     def test_forecast_label_is_the_next_observation_for_each_station(self):
         source = self.spark.createDataFrame(

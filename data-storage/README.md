@@ -261,6 +261,12 @@ et Gold correspondants. Le chargement PostgreSQL remplace les données visibles
 dans le dashboard. L'exécution Airflow reste à valider ; la validation documentée
 porte sur le rejeu de 1 000 mesures, pas sur le rejeu complet par Kafka.
 
+Pour afficher le dataset Intel Berkeley complet déjà traité en batch (sans
+rejouer toutes les mesures par Kafka), démarrer l'orchestration et déclencher
+le DAG manuel `meteo_full_dataset`. Celui-ci lit les tables complètes
+`datasets/intel-berkeley` en Bronze, Silver et Gold. Voir les étapes détaillées
+dans [`orchestration/README.md`](../orchestration/README.md#afficher-le-dataset-complet).
+
 Pour un broker externe déjà disponible sur `atmosiq-net`, le consommateur seul reste
 configurable avec `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC` et `KAFKA_GROUP_ID` dans `.env`.
 
