@@ -2,7 +2,7 @@
 
 | Service    | URL                    | Identifiants   |
 |------------|------------------------|----------------|
-| Airflow    | http://localhost:8080  | admin / admin  |
+| Airflow    | http://localhost:8081  | admin / admin  |
 | Grafana    | http://localhost:3000  | admin / admin  |
 | PostgreSQL | localhost:5432         | atmos / atmos (base `meteo`) |
 
@@ -16,10 +16,33 @@ Premier demarrage : attendre 1 a 2 minutes qu'Airflow soit pret.
     docker exec atmos-postgres psql -U atmos -d meteo -f /sql/seed_fake.sql
 
 ## Contenu
-- `dags/meteo_daily.py` : DAG quotidien (taches Spark encore en placeholder)
+- `dags/meteo_daily.py` : DAG quotidien, depuis Bronze/Silver vers PostgreSQL
+- `dags/meteo_replay.py` : DAG manuel pour publier un rejeu Kafka dans le dashboard
 - `sql/init.sql` : tables Gold lues par Grafana (a aligner avec le Membre 4)
 - `sql/seed_fake.sql` : donnees de test
 - `grafana/provisioning/` : source de donnees Grafana (Postgres)
+
+## Publier un rejeu Kafka
+
+Depuis la racine du dépôt, lancer le rejeu et noter l'identifiant affiché :
+
+```powershell
+.\data-storage\storage.ps1 kafka
+```
+
+Dans Airflow (`http://localhost:8081`), déclencher manuellement `meteo_replay`
+avec la configuration JSON suivante, en remplaçant l'identifiant par celui
+affiché par la commande :
+
+```json
+{"replay_id": "intel-..."}
+```
+
+Le DAG est configuré pour calculer les contrôles depuis le Bronze propre à ce
+rejeu, lire les prévisions depuis son Silver Hudi, puis charger ses résultats
+et son Gold dans les tables PostgreSQL utilisées par Grafana. Le chargement
+remplace les données présentes dans ces tables : ne pas lancer simultanément
+`meteo_replay` et `meteo_daily`. L'exécution Airflow de ce flux reste à valider.
 
 ## Arreter
     docker compose down        # garde les donnees

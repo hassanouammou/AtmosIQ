@@ -22,9 +22,10 @@ Le parcours visé pour les données est le suivant :
 5. Airflow, PostgreSQL et Grafana fournissent les composants d’orchestration et
    de visualisation.
 
-Les modules sont développés séparément et ne forment pas encore un déploiement
-entièrement automatisé : certains traitements Spark sont lancés manuellement
-et le DAG Airflow contient encore des tâches à intégrer.
+Les modules sont développés séparément. Le DAG quotidien traite le flux partagé
+Bronze/Silver ; le DAG manuel `meteo_replay` est configuré pour publier un rejeu
+Kafka identifié dans PostgreSQL et Grafana. L'exécution de ce nouveau DAG et le
+rejeu complet de 2,3 millions de mesures par Kafka restent à valider de bout en bout.
 
 ## Modules
 
@@ -56,15 +57,15 @@ et configure tout le pipeline de bout en bout.
   [guide Ingestion](./ingestion/mqtt/README.md).
 - Pour importer le dataset complet, lancer MinIO/Spark et consulter les résultats,
   consultez le [guide Data Storage](./data-storage/README.md).
-- Pour les traitements Spark, les paramètres, les limites et les tests,
-  consultez le [guide Data Processing](./GUIDE_PEDAGOGIQUE.md).
+- Pour les traitements Spark, consultez les scripts et tests du dossier
+  [Data Processing](./data_processing/).
 - Pour Airflow et Grafana, consultez le
   [guide Orchestration](./orchestration/README.md).
 
-Les résultats Data Processing sont écrits séparément sous
-`gold/data_processing` afin de ne pas remplacer les agrégats existants sous
-`gold/meteo`. Vérifiez la disponibilité des connecteurs Spark, Hudi, Kafka et
-S3A/MinIO correspondant à l’environnement avant d’exécuter ces traitements.
+Les sorties de qualité et de prévision du DAG quotidien sont écrites sous
+`silver/quality/`. Le DAG `meteo_replay` les isole sous
+`silver/quality/replays/<replay_id>/` et lit les chemins Bronze, Silver et Gold
+du même rejeu.
 
 ## Structure du dépôt
 
@@ -73,8 +74,6 @@ ingestion/          Sources météo, MQTT et passerelle Kafka
 data-storage/       Consommation Kafka, MinIO et jobs Spark/Hudi
 data_processing/    Qualité, analyses, streaming et prévision
 orchestration/      DAG Airflow, PostgreSQL et configuration Grafana
-GUIDE_PEDAGOGIQUE.md
-QUESTIONS_SOUTENANCE.md
 ```
 
 Le petit jeu CSV fourni sert aux démonstrations et aux tests; il ne représente
@@ -107,8 +106,9 @@ du référentiel des capteurs, signalées dans le rapport.
 
 Consulter les [statistiques CSV](./data-storage/results/station_statistics.csv)
 et le [rapport de traitement](./data-storage/results/processing_report.json).
-Ce traitement batch lit le dataset directement ; les résultats Airflow, Grafana
-et MLlib présentés ci-dessous proviennent de leur jeu de démonstration distinct.
+Ce traitement batch lit le dataset directement. Il est distinct du rejeu Kafka ;
+les captures du dashboard et les métriques MLlib ci-dessous proviennent encore
+du jeu de démonstration.
 
 **Bronze — fichier source, lots de mesures et manifeste d'import.**
 
@@ -140,11 +140,16 @@ La validation sur 1 000 mesures réelles a produit **999 mesures Silver et 1 rej
 avec contrôle des contenus transportés et des offsets Kafka.
 Le [rapport du rejeu](./data-storage/results/kafka/processing_report.json) et les
 [instructions du flux](./data-storage/README.md#recevoir-un-flux-kafka) permettent
-de reproduire cette exécution. Le passage de tout le dataset par Kafka et son
-raccordement à Airflow/Grafana restent à valider.
+de reproduire cette exécution. Le DAG manuel `meteo_replay` est configuré pour
+publier un rejeu identifié dans PostgreSQL/Grafana ; son exécution Airflow et
+l'affichage du rejeu complet de 2,3 millions de mesures restent à valider.
 
 ### Orchestration Airflow
-Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark et de l'ingestion, bronze → silver → gold, qualité et statistiques, prévisions, puis chargement et vues PostgreSQL. Les derniers runs sont tous réussis.
+Le DAG `meteo_daily` (@daily) traite le flux partagé Bronze/Silver. Le DAG manuel
+`meteo_replay` est prévu pour traiter un `replay_id` produit par le rejeu Kafka,
+puis actualiser PostgreSQL et les vues utilisées par Grafana. Son exécution
+Airflow n'a pas encore été validée. Les captures ci-dessous montrent encore les
+données de démonstration, pas un rejeu complet du dataset.
 
 ![Airflow DAG meteo_daily](docs/screenshots/airflow_dag_graph.png)
 
