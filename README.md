@@ -1,6 +1,6 @@
-# AtmosIQ
+# MétéoConnect
 
-AtmosIQ est une plateforme Big Data dédiée à la collecte et à l’analyse de
+MétéoConnect est une plateforme Big Data dédiée à la collecte et à l’analyse de
 mesures météorologiques. Le projet réunit l’ingestion de données par MQTT et
 Kafka, leur stockage avec MinIO et Apache Hudi, des traitements Spark pour la
 qualité et les agrégations, ainsi que des composants d’orchestration et de
