@@ -3,6 +3,7 @@
 import sys
 import argparse
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,20 +34,26 @@ def station_reference_summary(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default="/tmp/atmosiq-intel-results")
+    parser.add_argument("--replay-id", help="Process a verified MQTT/Kafka replay instead of the direct import")
     args = parser.parse_args()
+    if args.replay_id and not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", args.replay_id):
+        parser.error("Invalid replay-id")
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
     client = minio_client()
-    response = client.get_object("bronze", "datasets/intel-berkeley/manifest.json")
+    prefix = f"replays/{args.replay_id}" if args.replay_id else "datasets/intel-berkeley"
+    response = client.get_object("bronze", prefix + "/manifest.json")
     try:
         report = json.loads(response.read())
     finally:
         response.close()
         response.release_conn()
+    if args.replay_id and not (report.get("payloads_verified") and report.get("kafka_offsets_verified")):
+        raise RuntimeError("MQTT/Kafka replay has not passed transport verification")
     spark = create_spark("AtmosIQ-Complete-Intel-Dataset")
     spark.sparkContext.setLogLevel("WARN")
-    silver_path = "s3a://silver/datasets/intel-berkeley/meteo/"
-    gold_path = "s3a://gold/datasets/intel-berkeley/meteo/"
+    silver_path = f"s3a://silver/{prefix}/meteo/"
+    gold_path = f"s3a://gold/{prefix}/meteo/"
     try:
         bronze = (spark.read.schema(BRONZE_SCHEMA).option("multiLine", "true")
                   .option("recursiveFileLookup", "true").json(report["bronze_path"])
@@ -97,15 +104,16 @@ def main():
             "silver_path": silver_path, "gold_path": gold_path,
             "gold_total_measures": sum(r.total_measures for r in rows),
             "deduplication": "One row per station and timestamp text; lexicographically first complete normalized row on conflicts",
-            "execution": "Complete batch import of the local dataset into Storage; MQTT/Kafka are not used by this batch command",
+            "execution": ("Dataset replay through MQTT/Kafka, followed by batch Silver/Gold processing"
+                          if args.replay_id else "Complete batch import of the local dataset into Storage; MQTT/Kafka are not used by this batch command"),
         })
         report.update(station_reference_summary([r.asDict() for r in rows]))
         (output / "processing_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         for name in ("station_statistics.csv", "processing_report.json"):
-            client.fput_object("gold", f"datasets/intel-berkeley/reports/{name}", str(output / name))
+            client.fput_object("gold", f"{prefix}/reports/{name}", str(output / name))
         print(json.dumps(report, indent=2), flush=True)
         result.select("station_id", "avg_temperature", "avg_humidity", "total_measures").orderBy(F.col("station_id").cast("int")).show(70, truncate=False)
-        print("SUCCESS: COMPLETE INTEL DATASET STORED AND VERIFIED", flush=True)
+        print("SUCCESS: " + ("KAFKA REPLAY" if args.replay_id else "COMPLETE INTEL DATASET") + " STORED AND VERIFIED", flush=True)
     finally:
         spark.stop()
 

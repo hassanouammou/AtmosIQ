@@ -128,6 +128,21 @@ Pour afficher les résultats exportés depuis la racine du dépôt :
 .\data-storage\storage.ps1 results
 ```
 
+Un flux utilisant le dataset comme source est aussi disponible :
+
+```powershell
+.\data-storage\storage.ps1 kafka -MaxRows 1000 -Rate 100
+.\data-storage\storage.ps1 kafka-results
+```
+
+Il relie **dataset Intel → MQTT → Kafka → MinIO Bronze → Silver/Gold**.
+La validation sur 1 000 mesures réelles a produit **999 mesures Silver et 1 rejet**,
+avec contrôle des contenus transportés et des offsets Kafka.
+Le [rapport du rejeu](./data-storage/results/kafka/processing_report.json) et les
+[instructions du flux](./data-storage/README.md#recevoir-un-flux-kafka) permettent
+de reproduire cette exécution. Le passage de tout le dataset par Kafka et son
+raccordement à Airflow/Grafana restent à valider.
+
 ### Orchestration Airflow
 Le DAG `meteo_daily` (@daily) exécute 10 tâches : vérification des jobs Spark et de l'ingestion, bronze → silver → gold, qualité et statistiques, prévisions, puis chargement et vues PostgreSQL. Les derniers runs sont tous réussis.
 
