@@ -13,6 +13,7 @@ SPARK = (
     "--master local[2] --conf spark.jars.ivy=/tmp/.ivy2"
 )
 BRONZE = "s3a://bronze/meteo/"
+SILVER = "s3a://silver/meteo/"
 QUALITY_OUT = "s3a://silver/quality/"
 
 default_args = {
@@ -60,12 +61,11 @@ with DAG(
     )
 
     forecast = BashOperator(
-        task_id="forecast",  # M4 (ne bloque pas si historique insuffisant)
+        task_id="forecast",  # M4
         bash_command=(
             f"{SPARK} /opt/atmosiq/data_processing/temperature_forecast.py "
-            f"--source bronze --input {BRONZE} --output-base {QUALITY_OUT} "
+            f"--source silver --input {SILVER} --output-base {QUALITY_OUT} "
             f"--model-path {QUALITY_OUT}temperature_model "
-            "|| echo 'Prevision ignoree (historique insuffisant ou erreur)'"
         ),
     )
 

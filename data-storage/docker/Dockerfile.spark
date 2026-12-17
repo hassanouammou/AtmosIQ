@@ -1,6 +1,6 @@
 FROM python:3.11-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless curl && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir pyspark==3.5.3 && ln -s /usr/local/lib/python3.11/site-packages/pyspark /opt/spark
+RUN pip install --no-cache-dir pyspark==3.5.3 'numpy<2' && ln -s /usr/local/lib/python3.11/site-packages/pyspark /opt/spark
 ARG MAVEN_REPOSITORY=https://repo.maven.apache.org/maven2
 # Match Spark's Hadoop 3.3.4 distribution and Scala 2.12.
 RUN curl -fsSL --retry 5 --retry-all-errors ${MAVEN_REPOSITORY}/org/apache/hudi/hudi-spark3.5-bundle_2.12/1.0.2/hudi-spark3.5-bundle_2.12-1.0.2.jar -o /opt/spark/jars/hudi-spark3.5-bundle_2.12-1.0.2.jar

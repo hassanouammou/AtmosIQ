@@ -253,7 +253,19 @@ docker compose -f data-storage/docker-compose.yml -f data-storage/docker-compose
 
 Le rejeu utilise `kafka:9092`, le topic `meteo` et le groupe `atmosiq-storage-v1`.
 La réception et l'archivage sont continus ; Silver et Gold sont calculés en batch
-après le rejeu. Cette commande n'intègre pas encore Airflow, PostgreSQL ou Grafana.
+après le rejeu. Pour publier les résultats dans PostgreSQL et Grafana, démarrer
+les services du dossier `orchestration/`, puis déclencher le DAG `meteo_replay`
+avec l'identifiant affiché par `storage.ps1 kafka`. Le DAG est configuré pour
+calculer les contrôles depuis le Bronze du rejeu et utiliser ses chemins Silver
+et Gold correspondants. Le chargement PostgreSQL remplace les données visibles
+dans le dashboard. L'exécution Airflow reste à valider ; la validation documentée
+porte sur le rejeu de 1 000 mesures, pas sur le rejeu complet par Kafka.
+
+Pour afficher le dataset Intel Berkeley complet déjà traité en batch (sans
+rejouer toutes les mesures par Kafka), démarrer l'orchestration et déclencher
+le DAG manuel `meteo_full_dataset`. Celui-ci lit les tables complètes
+`datasets/intel-berkeley` en Bronze, Silver et Gold. Voir les étapes détaillées
+dans [`orchestration/README.md`](../orchestration/README.md#afficher-le-dataset-complet).
 
 Pour un broker externe déjà disponible sur `atmosiq-net`, le consommateur seul reste
 configurable avec `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_TOPIC` et `KAFKA_GROUP_ID` dans `.env`.
